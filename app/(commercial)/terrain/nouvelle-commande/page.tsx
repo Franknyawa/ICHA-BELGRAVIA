@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { v4 as uuid } from "uuid";
-import { IconStorefront, IconGlass, IconReceipt, IconClipboard, IconDownload, IconPin } from "@/components/icons";
+import { IconStorefront, IconGlass, IconReceipt, IconClipboard, IconDownload, IconPin, IconPlus } from "@/components/icons";
 import { soumettre as soumettreSynchro } from "@/lib/syncEngine";
 import ConfirmationEnregistrement from "@/components/ConfirmationEnregistrement";
 import { ErreurEnvoi } from "@/lib/erreurEnvoi";
@@ -408,6 +408,14 @@ function NouvelleCommandeInner() {
             </div>
             <button
               type="button"
+              className="btn-primary mt-2 w-full"
+              onClick={() => router.push("/terrain/nouvelle-visite?commande=1")}
+            >
+              <IconPlus className="h-4 w-4" />
+              Nouveau client — remplir le recensement
+            </button>
+            <button
+              type="button"
               className="btn-secondary mt-2 w-full"
               onClick={() => setClient({ id: ID_CLIENT_DIVERS, nomEtablissement: "CLIENT DIVERS", nomVendeur: null, telVendeur: null, quartier: null, ville: null })}
             >
@@ -444,7 +452,7 @@ function NouvelleCommandeInner() {
               </ul>
             )}
             {!rechercheEnCours && recherche.trim().length >= 2 && resultats.length === 0 && (
-              <p className="mt-1 text-xs text-ink-muted">Aucun point de vente trouvé pour cette recherche.</p>
+              <p className="mt-1 text-xs text-ink-muted">Aucun point de vente trouvé : utilise « Nouveau client » pour le recenser puis passer sa commande.</p>
             )}
           </div>
         )}

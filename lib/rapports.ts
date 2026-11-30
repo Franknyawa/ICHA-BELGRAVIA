@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { assurerGammes } from "@/lib/gammes";
 import { libelleGamme } from "@/lib/gammesClient";
+import { encaisseParCommande, soldeGlobal } from "@/lib/caisse";
+import { enBouteilles } from "@/lib/quantites";
 
 /**
  * Génération des rapports admin — une seule fonction sait construire les 5
@@ -142,6 +144,9 @@ export async function genererRapport(groupBy: GroupBy, f: FiltresRapport): Promi
   ]);
 
   // ---- Détail des ventes : pas de regroupement, une ligne par commande ----
+  // Encaissé net (après remboursements) sur les commandes retenues + solde de caisse à ce jour.
+  const [encaisseMap, caisseGlobale] = await Promise.all([encaisseParCommande(commandes.map((c) => c.id)), soldeGlobal()]);
+
   if (groupBy === "vente") {
     const lignes = commandes.map((c) => ({
       id: c.id,
@@ -157,6 +162,7 @@ export async function genererRapport(groupBy: GroupBy, f: FiltresRapport): Promi
       resteAPayer: resteDe(c),
       statut: c.statut,
     }));
+    const encaisseVentes = commandes.reduce((s, c) => s + (encaisseMap.get(c.id) || 0), 0);
     return {
       groupBy,
       colonnes: [
@@ -177,6 +183,8 @@ export async function genererRapport(groupBy: GroupBy, f: FiltresRapport): Promi
         cartons: lignes.reduce((s, l) => s + l.cartons, 0),
         montantTotal: lignes.reduce((s, l) => s + l.montantTotal, 0),
         resteAPayer: lignes.reduce((s, l) => s + l.resteAPayer, 0),
+        encaisse: encaisseVentes,
+        soldeCaisse: caisseGlobale.solde,
       },
     };
   }
@@ -232,13 +240,14 @@ export async function genererRapport(groupBy: GroupBy, f: FiltresRapport): Promi
     cartons: number;
     montantTotal: number;
     resteAPayer: number;
+    encaisse: number;
   };
   const parCle = new Map<Cle, Ligne>();
 
   function ligne(cle: Cle): Ligne {
     let l = parCle.get(cle);
     if (!l) {
-      l = { id: cle, label: cle, pointsVenteRecenses: 0, visites: 0, commandes: 0, cartons: 0, montantTotal: 0, resteAPayer: 0 };
+      l = { id: cle, label: cle, pointsVenteRecenses: 0, visites: 0, commandes: 0, cartons: 0, montantTotal: 0, resteAPayer: 0, encaisse: 0 };
       parCle.set(cle, l);
     }
     return l;
@@ -258,6 +267,7 @@ export async function genererRapport(groupBy: GroupBy, f: FiltresRapport): Promi
     l.cartons += cartonsDe(c);
     l.montantTotal += montantDe(c);
     l.resteAPayer += resteDe(c);
+    l.encaisse += encaisseMap.get(c.id) || 0;
 
     // Renseigne le libellé lisible à la première occurrence rencontrée —
     // les commandes ont toujours les relations nécessaires chargées.
@@ -324,6 +334,7 @@ export async function genererRapport(groupBy: GroupBy, f: FiltresRapport): Promi
     { cle: "cartons", label: "Cartons vendus", droite: true },
     { cle: "montantTotal", label: "Chiffre d'affaires", droite: true, montant: true },
     { cle: "partCA", label: "% du CA", droite: true, pourcentage: true },
+    ...(f.produitId ? [] : [{ cle: "encaisse", label: "Encaissé", droite: true, montant: true }]),
     ...(f.produitId ? [] : [{ cle: "resteAPayer", label: "Reste à payer", droite: true, montant: true }]),
   ];
   const caTotal = lignesTriees.reduce((s, l) => s + l.montantTotal, 0);
@@ -341,6 +352,7 @@ export async function genererRapport(groupBy: GroupBy, f: FiltresRapport): Promi
       cartons: l.cartons,
       montantTotal: l.montantTotal,
       partCA: caTotal > 0 ? (l.montantTotal / caTotal) * 100 : 0,
+      encaisse: l.encaisse,
       resteAPayer: l.resteAPayer,
     })),
     totaux: {
@@ -350,6 +362,9 @@ export async function genererRapport(groupBy: GroupBy, f: FiltresRapport): Promi
       cartons: lignesTriees.reduce((s, l) => s + l.cartons, 0),
       montantTotal: caTotal,
       partCA: caTotal > 0 ? 100 : 0,
+      encaisse: lignesTriees.reduce((s, l) => s + l.encaisse, 0),
+      soldeCaisse: caisseGlobale.solde,
+      bouteilles: enBouteilles(lignesTriees.reduce((s, l) => s + l.cartons, 0)),
       resteAPayer: lignesTriees.reduce((s, l) => s + l.resteAPayer, 0),
     },
   };

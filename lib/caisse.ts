@@ -1,3 +1,4 @@
+import { formaterStock } from "@/lib/quantites";
 import { prisma } from "@/lib/prisma";
 import { trouverPrixCarton } from "@/lib/pricing";
 
@@ -152,7 +153,7 @@ export async function enregistrerAchatStock(
         type: "DEPENSE",
         categorie: "REAPPROVISIONNEMENT",
         montant: p.coutTotal,
-        libelle: p.libelle || `Achat de stock — ${produit?.nom ?? "produit"} (${p.quantiteCartons} carton${p.quantiteCartons > 1 ? "s" : ""})`,
+        libelle: p.libelle || `Achat de stock — ${produit?.nom ?? "produit"} (${formaterStock(p.quantiteCartons)})`,
         produitId: p.produitId,
         quantiteCartons: p.quantiteCartons,
         mouvementStockId: mouvement.id,

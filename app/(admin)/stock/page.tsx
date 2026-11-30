@@ -1,6 +1,6 @@
 "use client";
 
-import { formaterCartons } from "@/lib/quantites";
+import { formaterCartons, formaterStock, cartonsDepuisBouteilles } from "@/lib/quantites";
 import { useEffect, useState } from "react";
 import { peut } from "@/lib/permissions";
 import { useEcriture } from "@/lib/useEcriture";
@@ -55,6 +55,34 @@ const TYPES_HISTORIQUE = [
   ["AJUSTEMENT", "Ajustements"],
 ] as const;
 
+type Unite = "CARTONS" | "BOUTEILLES";
+
+/** Choix de l'unité de saisie : cartons (au quart près) ou bouteilles (nombre quelconque). */
+function ChoixUnite({ value, onChange }: { value: Unite; onChange: (u: Unite) => void }) {
+  return (
+    <div className="inline-flex shrink-0 rounded-lg border border-line bg-bg-elevated p-0.5" role="group" aria-label="Unité de saisie">
+      {([["CARTONS", "Cartons"], ["BOUTEILLES", "Bouteilles"]] as const).map(([v, l]) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onChange(v)}
+          className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${value === v ? "bg-brass text-white shadow-sm" : "text-ink-muted hover:text-ink"}`}
+        >
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** « = 1 carton 5 bouteilles » sous le champ, pour vérifier la saisie. */
+function Equivalent({ unite, valeur }: { unite: Unite; valeur: string }) {
+  const n = parseFloat(valeur.replace(",", "."));
+  if (!Number.isFinite(n) || n === 0) return null;
+  const cartons = unite === "BOUTEILLES" ? cartonsDepuisBouteilles(n) : n;
+  return <span className="text-xs font-semibold text-brass">= {formaterStock(cartons)}</span>;
+}
+
 export default function StockPage() {
   const [items, setItems] = useState<StockItem[]>([]);
   const [mouvements, setMouvements] = useState<Mouvement[]>([]);
@@ -64,6 +92,8 @@ export default function StockPage() {
   const [produitId, setProduitId] = useState("");
   const [type, setType] = useState<"ENTREE" | "AJUSTEMENT">("ENTREE");
   const [quantite, setQuantite] = useState("");
+  const [unite, setUnite] = useState<Unite>("BOUTEILLES");
+  const [hvUnite, setHvUnite] = useState<Unite>("CARTONS");
   const [note, setNote] = useState("");
   const [cout, setCout] = useState("");
   const ecriture = useEcriture("stock");
@@ -86,6 +116,12 @@ export default function StockPage() {
   const [hPage, setHPage] = useState(1);
   const [hTotal, setHTotal] = useState(0);
   const [hTaille, setHTaille] = useState(25);
+
+  /** Corps de requête selon l'unité : bouteilles entières ou cartons. */
+  function cle(u: Unite, v: string) {
+    const n = parseFloat(v.replace(",", "."));
+    return u === "BOUTEILLES" ? { quantiteBouteilles: n } : { quantiteCartons: n };
+  }
 
   async function chargerStock() {
     const res = await fetch("/api/stock");
@@ -127,7 +163,7 @@ export default function StockPage() {
       const res = await fetch("/api/stock", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ produitId: hvProduit, type: hvType, quantiteCartons: parseFloat(hvQuantite.replace(",", ".")), note: hvMotif }),
+        body: JSON.stringify({ produitId: hvProduit, type: hvType, ...cle(hvUnite, hvQuantite), note: hvMotif }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -161,7 +197,7 @@ export default function StockPage() {
         body: JSON.stringify({
           produitId,
           type,
-          quantiteCartons: parseFloat(quantite.replace(",", ".")),
+          ...cle(unite, quantite),
           note,
           ...(voitCout && type === "ENTREE" && cout ? { coutTotal: Number(cout) } : {}),
         }),
@@ -196,7 +232,7 @@ export default function StockPage() {
           Gestion de stock
         </h1>
         <p className="text-sm text-ink-muted">
-          Stock disponible par produit (en cartons) — décrémenté automatiquement à chaque commande.
+          Stock disponible par produit (cartons et bouteilles) — décrémenté automatiquement à chaque commande.
         </p>
       </div>
 
@@ -219,8 +255,8 @@ export default function StockPage() {
             <IconCheckCircle className="h-5 w-5" />
           </span>
           <div>
-            <p className="font-display text-2xl text-ink">{formaterCartons(totalCartons)}</p>
-            <p className="text-xs text-ink-muted">Cartons en stock</p>
+            <p className="font-display text-2xl text-ink">{formaterStock(totalCartons)}</p>
+            <p className="text-xs text-ink-muted">En stock au total</p>
           </div>
         </div>
         <div className="field-card flex items-center gap-3">
@@ -267,7 +303,7 @@ export default function StockPage() {
                 </td>
                 <td className="px-4 py-3 text-ink-muted">{i.volumeMl} ml</td>
                 <td className={`px-4 py-3 font-semibold ${i.enAlerte ? "text-danger" : "text-ink"}`}>
-                  {formaterCartons(i.quantiteCartons)} carton{i.quantiteCartons !== 1 ? "s" : ""}
+                  {formaterStock(i.quantiteCartons)}
                 </td>
                 <td className="px-4 py-3 text-ink-muted">{i.seuilAlerte}</td>
                 <td className="px-4 py-3">
@@ -307,6 +343,11 @@ export default function StockPage() {
           <IconPlus className="h-4 w-4" />
           Enregistrer un mouvement manuel
         </p>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <ChoixUnite value={unite} onChange={(u) => { setUnite(u); setQuantite(""); }} />
+          <span className="text-xs font-medium text-ink-muted">1 carton = 24 bouteilles · saisis le nombre exact de bouteilles reçues.</span>
+          <Equivalent unite={unite} valeur={quantite} />
+        </div>
         <form onSubmit={enregistrerMouvement} className={`grid gap-2 ${
             type === "ENTREE" && voitCout
               ? "md:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1.7fr)_minmax(0,2fr)_auto]"
@@ -323,8 +364,8 @@ export default function StockPage() {
           <input
             className="field-input"
             type="number"
-            step={0.25}
-            placeholder={type === "ENTREE" ? "Quantité" : "Nouvelle quantité"}
+            step={unite === "BOUTEILLES" ? 1 : 0.25}
+            placeholder={type === "ENTREE" ? (unite === "BOUTEILLES" ? "Bouteilles" : "Cartons") : `Stock exact (${unite === "BOUTEILLES" ? "bout." : "cartons"})`}
             value={quantite}
             onChange={(e) => setQuantite(e.target.value)}
             required
@@ -385,11 +426,16 @@ export default function StockPage() {
           </div>
         </div>
         {ecriture && (
-          <form onSubmit={retirerDuStock} className="field-card grid gap-2 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,2.2fr)_auto]">
+          <div className="field-card !p-4">
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <ChoixUnite value={hvUnite} onChange={(u) => { setHvUnite(u); setHvQuantite(""); }} />
+              <Equivalent unite={hvUnite} valeur={hvQuantite} />
+            </div>
+          <form onSubmit={retirerDuStock} className="grid gap-2 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,2.2fr)_auto]">
             <select className="field-input !min-w-0" value={hvProduit} onChange={(e) => setHvProduit(e.target.value)} required aria-label="Produit">
               <option value="">Produit…</option>
               {itemsAffiches.map((i) => (
-                <option key={i.produitId} value={i.produitId}>{i.nom} — {formaterCartons(i.quantiteCartons)} carton{i.quantiteCartons !== 1 ? "s" : ""} en stock</option>
+                <option key={i.produitId} value={i.produitId}>{i.nom} — {formaterStock(i.quantiteCartons)} en stock</option>
               ))}
             </select>
             <select className="field-input !min-w-0" value={hvType} onChange={(e) => setHvType(e.target.value as "AVARIE" | "ECHANTILLON" | "GIFT")} aria-label="Nature de la sortie">
@@ -397,10 +443,11 @@ export default function StockPage() {
               <option value="ECHANTILLON">Échantillon</option>
               <option value="GIFT">Gift</option>
             </select>
-            <input className="field-input" type="number" min={0.25} step={0.25} placeholder="Cartons" value={hvQuantite} onChange={(e) => setHvQuantite(e.target.value)} required aria-label="Quantité en cartons" />
+            <input className="field-input" type="number" min={hvUnite === "BOUTEILLES" ? 1 : 0.25} step={hvUnite === "BOUTEILLES" ? 1 : 0.25} placeholder={hvUnite === "BOUTEILLES" ? "Bouteilles" : "Cartons"} value={hvQuantite} onChange={(e) => setHvQuantite(e.target.value)} required aria-label="Quantité" />
             <input className="field-input" placeholder={hvType === "AVARIE" ? "Motif (ex : cartons mouillés)" : hvType === "GIFT" ? "Motif (ex : cadeau à un partenaire)" : "Motif (ex : dégustation chez un client)"} value={hvMotif} onChange={(e) => setHvMotif(e.target.value)} required minLength={3} aria-label="Motif" />
             <button className="btn-primary" type="submit" disabled={hvEnCours}>{hvEnCours ? "…" : "Retirer du stock"}</button>
           </form>
+          </div>
         )}
         {hvErreur && <p className="mt-2 text-sm font-bold text-danger" role="alert">{hvErreur}</p>}
       </section>
@@ -444,7 +491,7 @@ export default function StockPage() {
                     <td className={`px-4 py-3 font-medium ${nat.style}`}>{nat.label}</td>
                     <td className="montant px-4 py-3 text-ink-muted">
                       {nat.signe || (m.quantiteCartons >= 0 ? "+" : "")}
-                      {nat.signe ? formaterCartons(Math.abs(m.quantiteCartons)) : formaterCartons(m.quantiteCartons)}
+                      {nat.signe ? formaterStock(Math.abs(m.quantiteCartons)) : formaterStock(m.quantiteCartons)}
                     </td>
                     <td className="px-4 py-3 text-ink-muted">{m.note || (m.referenceType === "COMMANDE" ? "Commande" : "—")}</td>
                   </tr>

@@ -1,6 +1,7 @@
 "use client";
 
 import { nombreFr } from "@/lib/format";
+import { formaterStock } from "@/lib/quantites";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   IconWallet,
@@ -560,7 +561,7 @@ export default function CaissePage() {
                       <option value="">Produit acheté…</option>
                       {data.stock.lignes.map((l) => (
                         <option key={l.produitId} value={l.produitId}>
-                          {l.nom} (stock : {l.cartons})
+                          {l.nom} (stock : {formaterStock(l.cartons)})
                         </option>
                       ))}
                     </select>
@@ -634,7 +635,7 @@ export default function CaissePage() {
               )}
               {estAchatStock && produitChoisi && Number(cartons) > 0 && (
                 <p className="mt-3 rounded-md bg-brass/10 px-3 py-2 text-xs text-ink">
-                  Stock de {produitChoisi.nom} : {produitChoisi.cartons} → <strong>{produitChoisi.cartons + (parseInt(cartons, 10) || 0)} cartons</strong>
+                  Stock de {produitChoisi.nom} : {formaterStock(produitChoisi.cartons)} → <strong>{formaterStock(produitChoisi.cartons + (parseInt(cartons, 10) || 0))}</strong>
                   {montantNum > 0 && <> · coût de {fcfa(montantNum / parseInt(cartons, 10))} / carton</>}
                 </p>
               )}
@@ -958,10 +959,7 @@ function BlocStock({ stock }: { stock: Donnees["stock"] }) {
                 <p className="text-sm font-bold leading-tight text-ink">{l.nom}</p>
                 {bas && <span className="shrink-0 rounded-full bg-warn/20 px-2 py-0.5 text-[10px] font-bold text-warn">Stock bas</span>}
               </div>
-              <p className="montant mt-1.5 text-3xl text-ink">
-                {nombreFr(l.cartons)}
-                <span className="montant-unite">cartons</span>
-              </p>
+              <p className="montant mt-1.5 text-2xl text-ink">{formaterStock(l.cartons)}</p>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-bg-elevated" aria-hidden>
                 <div className={`h-full rounded-full ${bas ? "bg-warn" : "bg-ok"}`} style={{ width: `${Math.max(4, Math.round((l.cartons / max) * 100))}%` }} />
               </div>

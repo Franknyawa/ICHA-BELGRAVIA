@@ -99,6 +99,15 @@ export default function NouvelleVisite() {
   const [observations, setObservations] = useState("");
   const [veutCommander, setVeutCommander] = useState<boolean>();
 
+  // Arrivée depuis « Nouvelle commande » (nouveau client) : on recense puis on enchaîne sur sa commande.
+  const [depuisCommande, setDepuisCommande] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("commande") === "1") {
+      setDepuisCommande(true);
+      setVeutCommander(true);
+    }
+  }, []);
+
   useEffect(() => {
     fetch("/api/referentiels").then((r) => r.json()).then(setRef);
     fetch("/api/me").then((r) => r.json()).then(setAgent);
@@ -713,6 +722,11 @@ export default function NouvelleVisite() {
           </SousSection>
 
           <SousSection titre="Suite à donner" icon={IconClipboard}>
+            {depuisCommande ? (
+              <p className="rounded-lg border border-brass/30 bg-brass/5 px-3.5 py-3 text-sm font-medium text-ink">
+                Nouveau client : après l'enregistrement du recensement, tu passes directement à sa commande.
+              </p>
+            ) : (
             <Champ label="Le client veut passer une commande ?">
               <ChoiceGroup
                 options={[{ value: "oui", label: "Oui" }, { value: "non", label: "Non" }]}
@@ -720,6 +734,7 @@ export default function NouvelleVisite() {
                 onChange={(v) => setVeutCommander(v === "oui")}
               />
             </Champ>
+            )}
 
             <Champ label="Observations">
               <textarea

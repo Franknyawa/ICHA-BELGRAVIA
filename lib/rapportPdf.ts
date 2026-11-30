@@ -55,6 +55,7 @@ export async function exporterRapportPdf(data: ExportRapportData) {
     if (valeur === null || valeur === undefined || valeur === "" || valeur === "—") return "—";
     if (colonne.montant) return data.colonnes.length > 10 ? formaterMontant(Number(valeur)) : `${formaterMontant(Number(valeur))} FCFA`;
     if (colonne.pourcentage) return `${Number(valeur).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
+    if (colonne.cle === "cartons" && typeof valeur === "number") return String(valeur).replace(".", ",");
     return String(valeur ?? "—") || "—";
   };
 

@@ -30,7 +30,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
     await prisma.$transaction(async (tx) => {
       if (op.mouvementStockId && op.produitId && op.quantiteCartons) {
         const stock = await tx.stock.findUnique({ where: { produitId: op.produitId } });
-        if ((stock?.quantiteCartons ?? 0) < op.quantiteCartons) throw new Error("STOCK_INSUFFISANT");
+        if ((stock?.quantiteCartons ?? 0) < op.quantiteCartons - 1e-9) throw new Error("STOCK_INSUFFISANT");
         await tx.stock.update({ where: { produitId: op.produitId }, data: { quantiteCartons: { decrement: op.quantiteCartons } } });
         await tx.mouvementStock.deleteMany({ where: { id: op.mouvementStockId } });
       }

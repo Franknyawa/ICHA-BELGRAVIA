@@ -34,3 +34,23 @@ export function formaterBouteilles(q: number): string {
   const n = enBouteilles(q);
   return `${n} bouteille${n > 1 ? "s" : ""}`;
 }
+
+/** Bouteilles → cartons (24 par carton), sans arrondi : « 7 bouteilles » = 7/24 de carton. */
+export function cartonsDepuisBouteilles(b: number): number {
+  return b / BOUTEILLES_PAR_CARTON;
+}
+
+/**
+ * Stock lisible à la bouteille près : « 12 cartons 6 bouteilles », « 1 carton », « 5 bouteilles ».
+ * (formaterCartons arrondit au quart de carton : il masquerait les bouteilles isolées.)
+ */
+export function formaterStock(q: number): string {
+  const total = enBouteilles(Math.abs(q));
+  const signe = q < 0 && total > 0 ? "-" : "";
+  const c = Math.floor(total / BOUTEILLES_PAR_CARTON);
+  const b = total % BOUTEILLES_PAR_CARTON;
+  const parts: string[] = [];
+  if (c > 0) parts.push(`${c} carton${c > 1 ? "s" : ""}`);
+  if (b > 0) parts.push(`${b} bouteille${b > 1 ? "s" : ""}`);
+  return signe + (parts.length ? parts.join(" ") : "0 carton");
+}

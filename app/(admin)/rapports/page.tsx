@@ -8,6 +8,7 @@ import { NOM_APP } from "@/lib/marque";
 import { Spinner, ChargementPage } from "@/components/Spinner";
 import ApercuRapport from "@/components/ApercuRapport";
 import { nombreFr } from "@/lib/format";
+import { enBouteilles } from "@/lib/quantites";
 
 type Colonne = { cle: string; label: string; droite?: boolean; montant?: boolean; pourcentage?: boolean };
 type Rapport = {
@@ -45,7 +46,36 @@ const LABEL_CATEGORIE: Record<string, string> = {
   historique: "Historique des ventes sur 12 mois par point de vente",
 };
 
+// Périodes rapides (heure du Cameroun, UTC+1). « Depuis le début » = aucune borne de date.
+const aujourdhui = () => new Date(Date.now() + 3600_000).toISOString().slice(0, 10);
+function debutSemaine() {
+  const d = new Date(Date.now() + 3600_000);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+const debutMois = () => aujourdhui().slice(0, 8) + "01";
+const PERIODES = [
+  { id: "debut", label: "Bilan depuis le début", icon: IconTrend, dates: () => ({ dateFrom: "", dateTo: "" }) },
+  { id: "semaine", label: "Rapport hebdomadaire", icon: IconCalendar, dates: () => ({ dateFrom: debutSemaine(), dateTo: aujourdhui() }) },
+  { id: "mois", label: "Rapport mensuel", icon: IconCalendar, dates: () => ({ dateFrom: debutMois(), dateTo: aujourdhui() }) },
+] as const;
+
+/** Carte de synthèse : grand chiffre centré, libellé dessous, précision facultative. */
+function Carte({ valeur, unite, label, detail, ton }: { valeur: string; unite?: string; label: string; detail?: string; ton?: string }) {
+  return (
+    <div className="field-card flex flex-col items-center justify-center text-center !px-3 !py-4">
+      <p className={`montant text-2xl leading-tight ${ton || "text-ink"}`}>
+        {valeur}
+        {unite && <span className="montant-unite">{unite}</span>}
+      </p>
+      <p className="mt-1 text-xs font-medium text-ink-muted">{label}</p>
+      {detail && <p className="mt-0.5 text-[11px] font-semibold text-ok">{detail}</p>}
+    </div>
+  );
+}
+
 function formaterCellule(colonne: Colonne, valeur: string | number) {
+  if (colonne.cle === "cartons") return nombreFr(Number(valeur));
   if (colonne.montant) return `${nombreFr(Number(valeur))} FCFA`;
   if (colonne.pourcentage) return `${Number(valeur).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
   return valeur === "" || valeur === null || valeur === undefined ? "—" : String(valeur);
@@ -226,7 +256,7 @@ export default function RapportsPage() {
       const p = produits.find((x) => x.id === filtres.produitId);
       parties.push(`Produit : ${p ? p.nom : filtres.produitId}`);
     }
-    return parties.join(" · ") || "Toutes périodes, tous filtres";
+    return parties.join(" · ") || "Depuis le début, tous filtres";
   }
 
   async function exporterPdf() {
@@ -278,6 +308,30 @@ export default function RapportsPage() {
           Performance et chiffre d'affaires par commercial, produit, point de vente, ville ou quartier — historique sur 12 mois et détail des ventes.
         </p>
       </div>
+
+      {/* Périodes rapides : « depuis le début » = toutes les ventes enregistrées, sans borne de date. */}
+      {!estHistorique && (
+        <div className="no-print mb-3 flex flex-wrap gap-2" role="group" aria-label="Période du rapport">
+          {PERIODES.map((p) => {
+            const d = p.dates();
+            const actif = filtres.dateFrom === d.dateFrom && filtres.dateTo === d.dateTo;
+            const Icon = p.icon;
+            return (
+              <button
+                key={p.id}
+                onClick={() => setFiltres({ ...filtres, ...d })}
+                aria-pressed={actif}
+                className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition-all ${
+                  actif ? "bg-brass text-white shadow-[0_2px_10px_-2px_rgb(var(--color-brass)/0.55)]" : "bg-ink text-bg hover:bg-ink/85"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Onglets de catégorie — les filtres ci-dessous restent identiques
           en changeant d'onglet. */}
@@ -396,23 +450,18 @@ export default function RapportsPage() {
       </div>
 
       {rapport && !["vente", "produit", "historique"].includes(rapport.groupBy) && (
-        <div className="mb-5 grid gap-3 sm:grid-cols-4">
-          <div className="field-card text-center">
-            <p className="font-display text-2xl text-ink">{rapport.totaux.pointsVenteRecenses ?? 0}</p>
-            <p className="text-xs text-ink-muted">Points de vente recensés</p>
-          </div>
-          <div className="field-card text-center">
-            <p className="font-display text-2xl text-ink">{rapport.totaux.visites ?? 0}</p>
-            <p className="text-xs text-ink-muted">Visites</p>
-          </div>
-          <div className="field-card text-center">
-            <p className="font-display text-2xl text-ink">{rapport.totaux.commandes ?? 0}</p>
-            <p className="text-xs text-ink-muted">Commandes</p>
-          </div>
-          <div className="field-card text-center">
-            <p className="font-display text-2xl text-ink">{nombreFr(Number(rapport.totaux.montantTotal || 0))}</p>
-            <p className="text-xs text-ink-muted">Chiffre d'affaires (FCFA)</p>
-          </div>
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+          <Carte valeur={nombreFr(Number(rapport.totaux.pointsVenteRecenses ?? 0))} label="Points de vente recensés" />
+          <Carte valeur={nombreFr(Number(rapport.totaux.visites ?? 0))} label="Visites" />
+          <Carte valeur={nombreFr(Number(rapport.totaux.commandes ?? 0))} label="Commandes" />
+          <Carte
+            valeur={nombreFr(Number(rapport.totaux.cartons ?? 0))}
+            label="Cartons vendus"
+            detail={`soit ${nombreFr(enBouteilles(Number(rapport.totaux.cartons ?? 0)))} bouteilles`}
+          />
+          <Carte valeur={nombreFr(Number(rapport.totaux.montantTotal || 0))} unite="FCFA" label="Chiffre d'affaires" detail="ventes de la période" />
+          <Carte valeur={nombreFr(Number(rapport.totaux.encaisse || 0))} unite="FCFA" label="Encaissé en caisse" detail="sur ces ventes" />
+          <Carte valeur={nombreFr(Number(rapport.totaux.soldeCaisse || 0))} unite="FCFA" label="Solde en caisse" detail="cumul à ce jour" />
         </div>
       )}
 
@@ -451,7 +500,7 @@ export default function RapportsPage() {
       )}
 
       {rapport && rapport.groupBy === "vente" && (
-        <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <div className="mb-5 grid gap-3 sm:grid-cols-5">
           <div className="field-card text-center">
             <p className="font-display text-2xl text-ink">{rapport.lignes.length}</p>
             <p className="text-xs text-ink-muted">Ventes</p>
@@ -463,6 +512,14 @@ export default function RapportsPage() {
           <div className="field-card text-center">
             <p className="font-display text-2xl text-danger">{nombreFr(Number(rapport.totaux.resteAPayer || 0))}</p>
             <p className="text-xs text-ink-muted">Reste à payer (FCFA)</p>
+          </div>
+          <div className="field-card text-center">
+            <p className="font-display text-2xl text-ok">{nombreFr(Number(rapport.totaux.encaisse || 0))}</p>
+            <p className="text-xs text-ink-muted">Encaissé (FCFA)</p>
+          </div>
+          <div className="field-card text-center">
+            <p className="font-display text-2xl text-ink">{nombreFr(Number(rapport.totaux.soldeCaisse || 0))}</p>
+            <p className="text-xs text-ink-muted">Solde en caisse à ce jour (FCFA)</p>
           </div>
         </div>
       )}

@@ -4,6 +4,14 @@ import { getSession } from "@/lib/auth";
 import { aEcriture, aAcces, peut } from "@/lib/permissions";
 import { assurerGammes } from "@/lib/gammes";
 import { enregistrerAchatStock } from "@/lib/caisse";
+import { BOUTEILLES_PAR_CARTON } from "@/lib/quantites";
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/** Recale le stock sur un nombre entier de bouteilles (n/24 de carton) pour qu'aucune erreur d'arrondi ne s'accumule. */
+async function normaliserStock(tx: Tx, produitId: string) {
+  await tx.$executeRaw`UPDATE stock SET quantite_cartons = ROUND(quantite_cartons * ${BOUTEILLES_PAR_CARTON}) / ${BOUTEILLES_PAR_CARTON} WHERE produit_id = ${produitId}`;
+}
 
 /** État courant du stock par produit — inclut les produits sans ligne Stock
  * encore créée (quantité affichée à 0) pour ne jamais en oublier un. */
@@ -41,18 +49,28 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 403 });
   }
 
-  const { produitId, type, quantiteCartons, note, seuilAlerte, coutTotal } = await req.json();
-  if (!produitId || !type || quantiteCartons === undefined) {
+  const { produitId, type, quantiteCartons, quantiteBouteilles, note, seuilAlerte, coutTotal } = await req.json();
+  if (!produitId || !type || (quantiteCartons === undefined && quantiteBouteilles === undefined)) {
     return NextResponse.json({ error: "Données incomplètes." }, { status: 400 });
   }
   if (type !== "ENTREE" && type !== "AJUSTEMENT" && type !== "AVARIE" && type !== "ECHANTILLON" && type !== "GIFT") {
     return NextResponse.json({ error: "Type de mouvement invalide." }, { status: 400 });
   }
 
-  // Au quart de carton près (0,25 ; 0,5 ; 1 ; 1,25…) : 1/4 de carton = 6 bouteilles.
-  const quantite = Number(quantiteCartons);
-  if (!Number.isFinite(quantite) || quantite === 0 || !Number.isInteger(quantite * 4)) {
-    return NextResponse.json({ error: "Quantité invalide (entière ou par quart de carton)." }, { status: 400 });
+  // Saisie en bouteilles (n'importe quel nombre entier) ou en cartons (au quart de carton près :
+  // 1/4 de carton = 6 bouteilles). Le stock est tenu en cartons (24 bouteilles par carton).
+  let quantite: number;
+  if (quantiteBouteilles !== undefined && quantiteBouteilles !== null && quantiteBouteilles !== "") {
+    const b = Number(quantiteBouteilles);
+    if (!Number.isInteger(b) || b === 0 || Math.abs(b) > 2_400_000) {
+      return NextResponse.json({ error: "Nombre de bouteilles invalide (entier, non nul)." }, { status: 400 });
+    }
+    quantite = b / BOUTEILLES_PAR_CARTON;
+  } else {
+    quantite = Number(quantiteCartons);
+    if (!Number.isFinite(quantite) || quantite === 0 || !Number.isInteger(quantite * 4)) {
+      return NextResponse.json({ error: "Quantité invalide (entière ou par quart de carton)." }, { status: 400 });
+    }
   }
 
   // Sortie hors vente (avarie / échantillon / gift) : le stock diminue, rien n'est facturé ni encaissé.
@@ -64,11 +82,12 @@ export async function POST(req: NextRequest) {
     if (!produit) return NextResponse.json({ error: "Produit introuvable." }, { status: 404 });
     const refus = await prisma.$transaction(async (tx) => {
       // Décrément conditionnel : jamais de stock négatif, même si deux sorties arrivent en même temps.
-      const r = await tx.stock.updateMany({ where: { produitId, quantiteCartons: { gte: quantite } }, data: { quantiteCartons: { decrement: quantite } } });
+      const r = await tx.stock.updateMany({ where: { produitId, quantiteCartons: { gte: quantite - 1e-9 } }, data: { quantiteCartons: { decrement: quantite } } });
       if (r.count === 0) return "Stock insuffisant pour retirer cette quantité.";
       await tx.mouvementStock.create({
         data: { produitId, type: "SORTIE", quantiteCartons: quantite, referenceType: type, note: motif },
       });
+      await normaliserStock(tx, produitId);
       return null;
     });
     if (refus) return NextResponse.json({ error: refus }, { status: 409 });
@@ -109,6 +128,7 @@ export async function POST(req: NextRequest) {
         data: { produitId, type: "AJUSTEMENT", quantiteCartons: delta, referenceType: "AJUSTEMENT", note: note || null },
       });
     }
+    await normaliserStock(tx, produitId);
   });
 
   return NextResponse.json({ ok: true });

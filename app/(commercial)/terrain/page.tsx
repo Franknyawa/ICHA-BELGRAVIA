@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { CartePerformance } from "@/components/PerformancesCommerciaux";
+import type { PerformanceCommercial } from "@/lib/performances";
 import {
   IconPlus,
   IconStorefront,
@@ -33,11 +35,16 @@ type TableauDeBord = {
 export default function TerrainHome() {
   const [visites, setVisites] = useState<VisiteJour[] | null>(null);
   const [tdb, setTdb] = useState<TableauDeBord | null>(null);
+  const [perf, setPerf] = useState<PerformanceCommercial | null>(null);
 
   useEffect(() => {
     fetch("/api/visites/mine")
       .then((r) => r.json())
       .then((data) => setVisites(data.visites || []));
+    fetch("/api/performances/moi")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setPerf(d.performance))
+      .catch(() => {});
     fetch("/api/visites/tableau-de-bord")
       .then((r) => r.json())
       .then(setTdb);
@@ -69,17 +76,22 @@ export default function TerrainHome() {
         </Link>
       </div>
 
-      {/* Mes performances */}
-      <section className="field-card">
+      {/* Mes performances : détail par période (jour, semaine, mois) */}
+      <section>
         <p className="section-eyebrow mb-3">
           <IconClock className="h-4 w-4" />
           Mes performances
         </p>
-        <div className="space-y-2.5">
-          <StatLigne label="Aujourd'hui" valeur={tdb?.stats.jour} max={maxStat} />
-          <StatLigne label="Cette semaine" valeur={tdb?.stats.semaine} max={maxStat} />
-          <StatLigne label="Ce mois" valeur={tdb?.stats.mois} max={maxStat} />
-        </div>
+        {perf ? (
+          <CartePerformance p={perf} avecNom={false} />
+        ) : (
+          <div className="field-card space-y-2.5">
+            <StatLigne label="Aujourd'hui" valeur={tdb?.stats.jour} max={maxStat} />
+            <StatLigne label="Cette semaine" valeur={tdb?.stats.semaine} max={maxStat} />
+            <StatLigne label="Ce mois" valeur={tdb?.stats.mois} max={maxStat} />
+            <p className="text-xs text-ink-muted">Visites enregistrées (détail indisponible hors connexion).</p>
+          </div>
+        )}
       </section>
 
       {/* Alertes de suivi */}
