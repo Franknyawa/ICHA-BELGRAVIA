@@ -485,6 +485,8 @@ model Commande {
   avoirsTotal  Decimal @default(0) @db.Decimal(12, 2) @map("avoirs_total")
   // Prix du carton négocié pour cette commande (au lieu du barème par palier).
   prixNegocie  Boolean @default(false) @map("prix_negocie")
+  // Commande saisie au bureau avec une date passée : ses documents (BL, facture) portent la date de livraison saisie.
+  antidatee    Boolean @default(false)
   // Saisie au bureau : admin / superviseur qui a saisi la commande pour le compte du commercial.
   saisieParId  String? @map("saisie_par_id")
 

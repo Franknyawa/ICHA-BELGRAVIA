@@ -662,5 +662,7 @@ export default function CommandesPage() {
         onCancel={() => setASupprimer(null)}
       />
     </div>
+  
+
   );
 }

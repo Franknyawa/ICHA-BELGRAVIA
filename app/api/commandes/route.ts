@@ -8,6 +8,7 @@ import { dateValide, debutJour, ajouterJours, aujourdhuiISO } from "@/lib/dates"
 import { prochainNumero } from "@/lib/numerotation";
 import { calculerCommande, calculerPaiement, montantLigne, type ModePaiementValue } from "@/lib/pricing";
 import { assurerGammes } from "@/lib/gammes";
+import { ID_VENTE_BUREAU, utilisateurVenteBureau } from "@/lib/venteBureau";
 
 type LigneEntree = { produitId: string; quantite: number };
 
@@ -105,9 +106,13 @@ export async function POST(req: NextRequest) {
   let commercialId = session.userId;
   let creeLe: Date | null = null;
   if (auBureau) {
-    const c = await prisma.user.findFirst({ where: { id: String(body.commercialId || ""), role: "COMMERCIAL", actif: true }, select: { id: true } });
-    if (!c) return NextResponse.json({ error: "Choisissez le commercial concerné par cette commande." }, { status: 400 });
-    commercialId = c.id;
+    if (body.commercialId === ID_VENTE_BUREAU) {
+      commercialId = await utilisateurVenteBureau(prisma);
+    } else {
+      const c = await prisma.user.findFirst({ where: { id: String(body.commercialId || ""), role: "COMMERCIAL", actif: true }, select: { id: true } });
+      if (!c) return NextResponse.json({ error: "Choisissez le commercial concerné par cette commande." }, { status: 400 });
+      commercialId = c.id;
+    }
     // Antidatée : la commande (et sa facture) sont comptées à ce jour-là, jamais dans le futur.
     if (body.dateCommande) {
       if (!dateValide(body.dateCommande) || body.dateCommande > aujourdhuiISO()) {
@@ -198,7 +203,8 @@ export async function POST(req: NextRequest) {
     modePaiement,
     montantTotal,
     Number(montantRecuSaisi) || 0,
-    !!mobileMoneyConfirme
+    // Mobile Money : le paiement est validé d'office, sans case de confirmation.
+    modePaiement === "MOBILE_MONEY" ? true : !!mobileMoneyConfirme
   );
 
   const commande = await prisma.$transaction(async (tx) => {
@@ -237,10 +243,10 @@ export async function POST(req: NextRequest) {
         prixNegocie: prixNegocie > 0,
         observations: observations || null,
         dateLivraison: dateLivraison ? new Date(dateLivraison) : null,
-        ...(creeLe ? { dateCommande: creeLe, createdAt: creeLe } : {}),
+        ...(creeLe ? { dateCommande: creeLe, createdAt: creeLe, antidatee: true } : {}),
         montantTotal,
         modePaiement,
-        mobileMoneyConfirme: !!mobileMoneyConfirme,
+        mobileMoneyConfirme: modePaiement === "MOBILE_MONEY" ? true : !!mobileMoneyConfirme,
         operateurMobile:
           modePaiement === "MOBILE_MONEY" && (operateurMobile === "ORANGE_MONEY" || operateurMobile === "MTN_MOMO")
             ? operateurMobile

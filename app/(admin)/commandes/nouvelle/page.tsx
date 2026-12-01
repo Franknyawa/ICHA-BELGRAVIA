@@ -10,6 +10,7 @@ import PrixNegocie, { champsPrix, PRIX_VIDE, type EtatPrix } from "@/components/
 import EchantillonsSection from "@/components/EchantillonsSection";
 import GammeTabs from "@/components/GammeTabs";
 import { Spinner } from "@/components/Spinner";
+import { ID_VENTE_BUREAU } from "@/lib/venteBureau";
 import { arrondirDemi, formaterPacks, enBouteilles } from "@/lib/quantites";
 import { ID_CLIENT_DIVERS } from "@/lib/clientDivers";
 import { libelleGamme, type GammeInfo } from "@/lib/gammesClient";
@@ -47,7 +48,8 @@ export default function NouvelleCommandeBureau() {
 
   const [modePaiement, setModePaiement] = useState<ModePaiementValue>("ESPECES");
   const [montantRecuSaisi, setMontantRecuSaisi] = useState(0);
-  const [mobileMoneyConfirme, setMobileMoneyConfirme] = useState(true);
+  // Mobile Money : toujours validé d'office (plus de case de confirmation).
+  const mobileMoneyConfirme = true;
   const [operateurMobile, setOperateurMobile] = useState<"" | "ORANGE_MONEY" | "MTN_MOMO">("");
 
   const [commercialId, setCommercialId] = useState("");
@@ -140,8 +142,8 @@ export default function NouvelleCommandeBureau() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Échec de l'enregistrement.");
       const nom = onglet === "EXISTANT" ? client!.nomEtablissement : onglet === "DIVERS" ? "Client divers" : nv.nomEtablissement.trim();
-      const com = commerciaux.find((c) => c.id === commercialId);
-      setFait({ numero: d.numero || d.id?.slice(0, 8).toUpperCase(), detail: `${nom} · ${nombreFr(montantTotal)} FCFA · comptée pour ${com ? `${com.prenom} ${com.nom}` : "le commercial"}.` });
+      const com = commercialId === ID_VENTE_BUREAU ? { prenom: "Vente", nom: "au bureau" } : commerciaux.find((c) => c.id === commercialId);
+      setFait({ numero: d.numero || d.id?.slice(0, 8).toUpperCase(), detail: `${nom} · ${nombreFr(montantTotal)} FCFA · comptée pour ${com ? (commercialId === ID_VENTE_BUREAU ? "la vente au bureau" : `${com.prenom} ${com.nom}`) : "le commercial"}.` });
     } catch (e: any) {
       setErreur(e.message || "Échec de l'enregistrement.");
     } finally {
@@ -280,9 +282,6 @@ export default function NouvelleCommandeBureau() {
             ))}
           </div>
         )}
-        {modePaiement === "MOBILE_MONEY" && (
-          <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" className="h-4 w-4" checked={mobileMoneyConfirme} onChange={(e) => setMobileMoneyConfirme(e.target.checked)} />Paiement Mobile Money confirmé</label>
-        )}
         {totalCartons > 0 && (
           <div className="space-y-1 border-t border-line pt-3 text-sm">
             <div className="flex justify-between text-ink-muted"><span>Montant reçu</span><span className="font-medium text-ok">{nombreFr(montantRecu)} FCFA</span></div>
@@ -296,11 +295,22 @@ export default function NouvelleCommandeBureau() {
           <label className="field-label">Commercial concerné *</label>
           <select className="field-input" value={commercialId} onChange={(e) => setCommercialId(e.target.value)}>
             <option value="">Choisir le commercial…</option>
+            <option value={ID_VENTE_BUREAU}>Vente au bureau</option>
             {commerciaux.map((c) => <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>)}
           </select>
         </div>
-        <div><label className="field-label">Date de la commande</label><input type="date" className="field-input" max={aujourdhui()} value={dateCommande} onChange={(e) => setDateCommande(e.target.value || aujourdhui())} /></div>
-        <div><label className="field-label">Livraison prévue</label><input type="date" className="field-input" value={dateLivraison} onChange={(e) => setDateLivraison(e.target.value)} /></div>
+        <div><label className="field-label">Date de la commande</label><input type="date" className="field-input" max={aujourdhui()} value={dateCommande} onChange={(e) => {
+          const v = e.target.value || aujourdhui();
+          // La livraison suit la commande tant qu'elle n'a pas été choisie à part (jamais avant la commande).
+          if (!dateLivraison || dateLivraison === dateCommande || dateLivraison < v) setDateLivraison(v);
+          setDateCommande(v);
+        }} /></div>
+        <div><label className="field-label">Livraison prévue</label><input type="date" className="field-input" min={dateCommande} value={dateLivraison} onChange={(e) => setDateLivraison(e.target.value)} /></div>
+        {dateCommande < aujourdhui() && (
+          <p className="sm:col-span-2 rounded-lg border border-brass/30 bg-brass/5 px-3.5 py-2.5 text-sm font-medium text-ink">
+            Commande antidatée : le bon de commande porte le {dateCommande.split("-").reverse().join("/")}, et le bon de livraison et la facture porteront la date de livraison ci-dessus (une fois la commande validée puis livrée).
+          </p>
+        )}
         <div className="sm:col-span-2"><label className="field-label">Observations</label><textarea className="field-input min-h-[80px]" value={observations} onChange={(e) => setObservations(e.target.value)} /></div>
       </div>
 

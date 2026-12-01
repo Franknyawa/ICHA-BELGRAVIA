@@ -48,7 +48,18 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // passent pas tous les deux.
   const data: { statut: typeof statut; dateLivraison?: Date; livreeLe?: Date | null } = { statut };
   if (statut === "EN_COURS_LIVRAISON" && dateValide(dateLivraison)) data.dateLivraison = debutJour(dateLivraison);
-  if (statut === "LIVREE") data.livreeLe = new Date();
+  if (statut === "LIVREE") {
+    // Commande antidatée : la livraison (donc le BL et la facture) est datée de la livraison saisie, jamais avant la
+    // commande ni dans le futur. Sinon : livrée maintenant.
+    const maintenant = new Date();
+    if (commande.antidatee) {
+      const prevue = commande.dateLivraison && commande.dateLivraison >= commande.dateCommande ? commande.dateLivraison : commande.dateCommande;
+      const midi = new Date(prevue.getTime() + (prevue.getTime() === commande.dateCommande.getTime() ? 0 : 12 * 3600 * 1000));
+      data.livreeLe = midi < maintenant ? midi : maintenant;
+    } else {
+      data.livreeLe = maintenant;
+    }
+  }
   if (statut === "NON_TRAITEE") data.livreeLe = null;
 
   // Livraison effectuée : le BL et la FV reçoivent leur numéro dans la même transaction (jamais de trou).

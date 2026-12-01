@@ -73,7 +73,8 @@ function NouvelleCommandeInner() {
   const [dateLivraison, setDateLivraison] = useState("");
   const [modePaiement, setModePaiement] = useState<ModePaiementValue>("ESPECES");
   const [montantRecuSaisi, setMontantRecuSaisi] = useState(0);
-  const [mobileMoneyConfirme, setMobileMoneyConfirme] = useState(false);
+  // Mobile Money : toujours validé d'office (plus de case de confirmation).
+  const mobileMoneyConfirme = true;
   const [operateurMobile, setOperateurMobile] = useState<"" | "ORANGE_MONEY" | "MTN_MOMO">("");
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -597,24 +598,6 @@ function NouvelleCommandeInner() {
               ))}
             </div>
           </div>
-        )}
-
-        {modePaiement === "MOBILE_MONEY" && (
-          <label className="flex items-center gap-2 rounded-md border border-line bg-bg-elevated px-3 py-2.5 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={mobileMoneyConfirme}
-              onChange={(e) => setMobileMoneyConfirme(e.target.checked)}
-              className="h-4 w-4"
-            />
-            Paiement Mobile Money confirmé (SMS reçu)
-          </label>
-        )}
-        {modePaiement === "MOBILE_MONEY" && !mobileMoneyConfirme && (
-          <p className="text-xs text-ink-muted">
-            Tant que ce n'est pas confirmé, la commande est enregistrée avec le montant total en
-            reste à payer — coche la case dès réception du SMS de confirmation.
-          </p>
         )}
 
         {totalCartons > 0 && (
