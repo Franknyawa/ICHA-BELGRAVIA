@@ -11,7 +11,7 @@ import { calculerCommande, calculerPaiement, trouverPrixCarton, montantLigne, MO
 import QuantiteCartons from "@/components/QuantiteCartons";
 import PrixNegocie, { champsPrix, PRIX_VIDE, type EtatPrix } from "@/components/PrixNegocie";
 import EchantillonsSection from "@/components/EchantillonsSection";
-import { arrondirDemi, formaterCartons } from "@/lib/quantites";
+import { arrondirDemi, formaterCartons, formaterPacks, enBouteilles } from "@/lib/quantites";
 import { ID_CLIENT_DIVERS } from "@/lib/clientDivers";
 import { genererFacturePdf } from "@/lib/facturePdf";
 import GammeTabs from "@/components/GammeTabs";
@@ -193,7 +193,7 @@ function NouvelleCommandeInner() {
   }, [client]);
   useEffect(() => {
     const m = prixMemo[gammeId];
-    setEtatPrix({ prix: m ? String(m) : "", memoriser: false });
+    setEtatPrix((e) => ({ prix: m ? String(m) : "", memoriser: false, unite: e.unite }));
   }, [prixMemo, gammeId, client]);
 
   // Une commande = une seule gamme : le catalogue affiché et le barème de
@@ -462,7 +462,7 @@ function NouvelleCommandeInner() {
       <div className="field-card space-y-3">
         <p className="section-eyebrow">
           <IconGlass className="h-4 w-4" />
-          Produits — vente au carton, demi-carton ou pack de 6 bouteilles
+          Produits — vente au carton (24 bouteilles) ou au pack de 6 bouteilles
         </p>
 
         {gammes.length > 1 && <GammeTabs gammes={gammes} value={gammeId} onChange={changerGamme} avecToutes={false} />}
@@ -517,12 +517,16 @@ function NouvelleCommandeInner() {
         {totalCartons > 0 && (
           <div className="space-y-1 border-t border-line pt-3 text-sm">
             <div className="flex items-center justify-between text-ink-muted">
-              <span>Total cartons</span>
-              <span className="font-medium text-ink">{totalCartons}</span>
+              <span>Quantité totale</span>
+              <span className="text-right font-medium text-ink">{formaterPacks(totalCartons)} · {enBouteilles(totalCartons)} bouteilles</span>
             </div>
             <div className="flex items-center justify-between text-ink-muted">
               <span>Prix appliqué / carton</span>
               <span className="font-medium text-ink">{nombreFr(prixCarton)} FCFA</span>
+            </div>
+            <div className="flex items-center justify-between text-ink-muted">
+              <span>Prix appliqué / pack de 6</span>
+              <span className="font-medium text-ink">{nombreFr(Math.round((prixCarton / 4) * 100) / 100)} FCFA</span>
             </div>
             <div className="flex items-center justify-between border-t border-line pt-2">
               <span className="font-medium text-ink-muted">Total général</span>

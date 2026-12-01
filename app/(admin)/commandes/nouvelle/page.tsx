@@ -10,7 +10,7 @@ import PrixNegocie, { champsPrix, PRIX_VIDE, type EtatPrix } from "@/components/
 import EchantillonsSection from "@/components/EchantillonsSection";
 import GammeTabs from "@/components/GammeTabs";
 import { Spinner } from "@/components/Spinner";
-import { arrondirDemi } from "@/lib/quantites";
+import { arrondirDemi, formaterPacks, enBouteilles } from "@/lib/quantites";
 import { ID_CLIENT_DIVERS } from "@/lib/clientDivers";
 import { libelleGamme, type GammeInfo } from "@/lib/gammesClient";
 import { nombreFr } from "@/lib/format";
@@ -93,7 +93,7 @@ export default function NouvelleCommandeBureau() {
   }, [clientExistantId]);
   useEffect(() => {
     const m = prixMemo[gammeId];
-    setEtatPrix({ prix: m ? String(m) : "", memoriser: false });
+    setEtatPrix((e) => ({ prix: m ? String(m) : "", memoriser: false, unite: e.unite }));
   }, [prixMemo, gammeId, onglet]);
 
   const gammeChoisie = gammes.find((g) => g.id === gammeId);
@@ -249,7 +249,9 @@ export default function NouvelleCommandeBureau() {
         </div>
         {totalCartons > 0 && (
           <div className="space-y-1 border-t border-line pt-3 text-sm">
+            <div className="flex justify-between text-ink-muted"><span>Quantité totale</span><span className="font-medium text-ink">{formaterPacks(totalCartons)} · {enBouteilles(totalCartons)} bouteilles</span></div>
             <div className="flex justify-between text-ink-muted"><span>Prix appliqué / carton</span><span className="font-medium text-ink">{nombreFr(prixCarton)} FCFA</span></div>
+            <div className="flex justify-between text-ink-muted"><span>Prix appliqué / pack de 6</span><span className="font-medium text-ink">{nombreFr(Math.round((prixCarton / 4) * 100) / 100)} FCFA</span></div>
             <div className="flex justify-between border-t border-line pt-2"><span className="font-medium text-ink-muted">Total général</span><span className="font-display text-2xl text-ink">{nombreFr(montantTotal)} FCFA</span></div>
           </div>
         )}

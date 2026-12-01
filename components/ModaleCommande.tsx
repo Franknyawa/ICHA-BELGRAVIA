@@ -1,6 +1,6 @@
 "use client";
 
-import { arrondirDemi, formaterCartons } from "@/lib/quantites";
+import { arrondirDemi, formaterCartons, formaterPacks } from "@/lib/quantites";
 import QuantiteCartons from "@/components/QuantiteCartons";
 import { nombreFr } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
@@ -205,7 +205,7 @@ export default function ModaleCommande({ commandeId, nom, onFermer, onEnregistre
                 <div className="flex items-end justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-widest text-ink-muted">Nouveau total (aperçu)</p>
-                    <p className="text-xs text-ink-muted">{formaterCartons(totalCartons)} carton{totalCartons > 1 ? "s" : ""} × {fcfa(prixCarton)} FCFA</p>
+                    <p className="text-xs text-ink-muted">{formaterPacks(totalCartons)} × {fcfa(prixCarton)} FCFA le carton</p>
                   </div>
                   <p className="montant text-3xl text-ink">{fcfa(totalCartons * prixCarton)}<span className="montant-unite">FCFA</span></p>
                 </div>

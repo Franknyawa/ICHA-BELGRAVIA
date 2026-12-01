@@ -54,3 +54,18 @@ export function formaterStock(q: number): string {
   if (b > 0) parts.push(`${b} bouteille${b > 1 ? "s" : ""}`);
   return signe + (parts.length ? parts.join(" ") : "0 carton");
 }
+
+/** Découpe une quantité de cartons en cartons entiers + packs de 6 bouteilles (0 à 3). */
+export function decomposerCartons(q: number): { cartons: number; packs: number } {
+  const total = Math.round(Math.max(0, q) * 4); // en packs de 6
+  return { cartons: Math.floor(total / 4), packs: total % 4 };
+}
+
+/** Sans fraction : « 1 carton + 1 pack de 6 », « 3 packs de 6 », « 2 cartons ». */
+export function formaterPacks(q: number): string {
+  const { cartons, packs } = decomposerCartons(q);
+  const parts: string[] = [];
+  if (cartons > 0) parts.push(`${cartons} carton${cartons > 1 ? "s" : ""}`);
+  if (packs > 0) parts.push(`${packs} pack${packs > 1 ? "s" : ""} de 6`);
+  return parts.length ? parts.join(" + ") : "0";
+}
