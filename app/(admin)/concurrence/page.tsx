@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { IconTrend, IconDownload, IconPrinter } from "@/components/icons";
 import { exporterRapportPdf } from "@/lib/rapportPdf";
 import { telechargerCsv } from "@/lib/csv";
@@ -165,6 +166,10 @@ export default function ConcurrencePage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href="/concurrence/ciblage" className="btn-secondary">
+            <IconTrend className="h-4 w-4" />
+            Points à cibler
+          </Link>
           <button className="btn-secondary" disabled={!aDesDonnees || exportEnCours !== null} onClick={exporterPdf}>
             {exportEnCours === "pdf" ? <Spinner className="h-4 w-4" /> : <IconDownload className="h-4 w-4" />}
             PDF

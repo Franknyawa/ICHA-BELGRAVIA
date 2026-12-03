@@ -161,3 +161,225 @@ export async function genererRapportConcurrence(f: {
 
   return { totalPoints, categories };
 }
+
+/* ------------------------------------------------------------------ */
+/*  Ciblage : points de vente (fort potentiel) vendant certaines marques */
+/* ------------------------------------------------------------------ */
+
+/** Noms alternatifs reconnus pour une marque cible (orthographes courantes sur le terrain). */
+const ALIAS_MARQUES: Record<string, string[]> = {
+  guinness: ["guinness", "guiness", "guinnes", "ginness"],
+  heineken: ["heineken", "heinekken", "heiniken"],
+  bavaria: ["bavaria", "baveria"],
+  ice: ["ice"],
+  "1664": ["1664"],
+};
+
+export const MARQUES_CIBLES_DEFAUT = ["Ice", "Guinness", "Bavaria", "Heineken", "1664"];
+
+function motsCles(libelle: string): string[] {
+  const k = cleMarque(libelle);
+  return ALIAS_MARQUES[k] ?? [k];
+}
+
+/** Le nom relevé contient le mot-clé au début d'un mot (« Smirnoff Ice » → ice ; « Juice » → non). */
+function correspond(nomRelevé: string, mots: string[]): boolean {
+  const n = cleMarque(nomRelevé);
+  return mots.some((m) => {
+    if (!m) return false;
+    const echappe = m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^a-z0-9])${echappe}`).test(n);
+  });
+}
+
+export type MarqueDansPoint = {
+  marque: string;
+  vues: number; // visites où la marque a été relevée
+  frequencePct: number; // vues / nbVisites
+  dernierPrix: number | null;
+  prixMoyen: number | null;
+};
+
+export type PointCible = {
+  id: string;
+  nom: string;
+  ville: string | null;
+  quartier: string | null;
+  types: string;
+  potentiel: string | null;
+  capacite: string | null;
+  telephone: string | null;
+  nbVisites: number;
+  derniereVisite: string; // ISO
+  nbMarques: number;
+  marques: MarqueDansPoint[]; // une entrée par marque cible, dans l'ordre demandé (vues = 0 si absente)
+};
+
+export type MarqueCiblee = {
+  nom: string;
+  nbPoints: number;
+  pourcentage: number; // sur les points du périmètre
+  prixMoyen: number | null;
+  prixMin: number | null;
+  prixMax: number | null;
+  nbPrix: number;
+};
+
+export type RapportCiblage = {
+  marquesCibles: string[];
+  totalPoints: number; // points du périmètre (filtres appliqués)
+  pointsAvecCible: number; // points où au moins une marque cible a été relevée
+  parMarque: MarqueCiblee[];
+  points: PointCible[];
+};
+
+export async function genererRapportCiblage(f: {
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  villeId?: string | null;
+  quartier?: string | null;
+  typeIds?: string[];
+  typeMode?: "inclure" | "exclure";
+  potentiel?: string | null; // défaut : FORT ; "TOUS" = sans filtre
+  capacite?: string | null;
+  marques?: string[];
+}): Promise<RapportCiblage> {
+  const plage = intervalleJours(f.dateFrom, f.dateTo);
+  const cibles = (f.marques && f.marques.length ? f.marques : MARQUES_CIBLES_DEFAUT)
+    .map((m) => m.trim())
+    .filter(Boolean)
+    .slice(0, 12);
+  const motsParCible = cibles.map(motsCles);
+
+  const typeIds = (f.typeIds ?? []).filter(Boolean);
+  const correspondType = { OR: [{ typeId: { in: typeIds } }, { typesLies: { some: { typeId: { in: typeIds } } } }] };
+  const sansType = {
+    AND: [{ OR: [{ typeId: null }, { typeId: { notIn: typeIds } }] }, { typesLies: { none: { typeId: { in: typeIds } } } }],
+  };
+  const filtreType = typeIds.length === 0 ? {} : f.typeMode === "exclure" ? sansType : correspondType;
+
+  const visites = await prisma.visite.findMany({
+    where: {
+      ...(plage ? { dateVisite: plage } : {}),
+      pointVente: {
+        estDivers: false,
+        ...filtreType,
+        ...(f.villeId ? { villeId: f.villeId } : {}),
+        ...(f.quartier ? { quartier: { contains: f.quartier, mode: "insensitive" as const } } : {}),
+      },
+    },
+    orderBy: { dateVisite: "desc" },
+    select: {
+      pointVenteId: true,
+      dateVisite: true,
+      potentielEstime: true,
+      capaciteEstimee: true,
+      pointVente: {
+        select: {
+          nomEtablissement: true,
+          quartier: true,
+          telPatron: true,
+          telVendeur: true,
+          ville: { select: { nom: true } },
+          type: { select: { nom: true } },
+          typesLies: { select: { type: { select: { nom: true } } } },
+        },
+      },
+      marquesPresentes: {
+        select: { libelleLibre: true, prix: true, marque: { select: { nom: true } } },
+      },
+    },
+  });
+
+  const potentielVoulu = f.potentiel === undefined || f.potentiel === null || f.potentiel === "" ? "FORT" : f.potentiel;
+  const visitesParPoint = new Map<string, typeof visites>();
+  for (const v of visites) {
+    const l = visitesParPoint.get(v.pointVenteId) ?? [];
+    l.push(v);
+    visitesParPoint.set(v.pointVenteId, l);
+  }
+
+  const points: PointCible[] = [];
+  let totalPoints = 0;
+  const agg = cibles.map(() => ({ points: 0, prix: [] as number[] }));
+
+  for (const [id, liste] of visitesParPoint) {
+    const derniere = liste[0]; // triées de la plus récente à la plus ancienne
+    if (potentielVoulu !== "TOUS" && (derniere.potentielEstime ?? "NON_EVALUE") !== potentielVoulu) continue;
+    if (f.capacite && derniere.capaciteEstimee !== f.capacite) continue;
+    totalPoints += 1;
+
+    const marques: MarqueDansPoint[] = cibles.map((nom, i) => {
+      let vues = 0;
+      const prix: number[] = [];
+      let dernierPrix: number | null = null;
+      for (const v of liste) {
+        let vue = false;
+        for (const mp of v.marquesPresentes) {
+          const nomBrut = (mp.marque?.nom ?? mp.libelleLibre ?? "").trim();
+          if (!nomBrut || !correspond(nomBrut, motsParCible[i])) continue;
+          vue = true;
+          const p = mp.prix === null || mp.prix === undefined ? null : Number(mp.prix);
+          if (p !== null && Number.isFinite(p) && p > 0) {
+            prix.push(p);
+            if (dernierPrix === null) dernierPrix = p; // visites déjà triées : la première rencontrée est la plus récente
+          }
+        }
+        if (vue) vues += 1;
+      }
+      if (vues > 0) {
+        agg[i].points += 1;
+        agg[i].prix.push(...prix);
+      }
+      return {
+        marque: nom,
+        vues,
+        frequencePct: Math.round((vues / liste.length) * 100),
+        dernierPrix,
+        prixMoyen: prix.length ? Math.round(prix.reduce((s, p) => s + p, 0) / prix.length) : null,
+      };
+    });
+
+    const nbMarques = marques.filter((m) => m.vues > 0).length;
+    if (nbMarques === 0) continue;
+    const pv = derniere.pointVente;
+    const noms = new Set<string>();
+    if (pv.type?.nom) noms.add(pv.type.nom);
+    for (const t of pv.typesLies) noms.add(t.type.nom);
+    points.push({
+      id,
+      nom: pv.nomEtablissement,
+      ville: pv.ville?.nom ?? null,
+      quartier: pv.quartier ?? null,
+      types: [...noms].join(", "),
+      potentiel: derniere.potentielEstime ?? null,
+      capacite: derniere.capaciteEstimee ?? null,
+      telephone: pv.telPatron || pv.telVendeur || null,
+      nbVisites: liste.length,
+      derniereVisite: derniere.dateVisite.toISOString(),
+      nbMarques,
+      marques,
+    });
+  }
+
+  points.sort((a, b) => {
+    const fa = a.marques.reduce((s, m) => s + m.frequencePct, 0);
+    const fb = b.marques.reduce((s, m) => s + m.frequencePct, 0);
+    return b.nbMarques - a.nbMarques || fb - fa || a.nom.localeCompare(b.nom, "fr");
+  });
+
+  const parMarque: MarqueCiblee[] = cibles.map((nom, i) => {
+    const p = agg[i].prix;
+    return {
+      nom,
+      nbPoints: agg[i].points,
+      pourcentage: totalPoints ? arrondi((agg[i].points / totalPoints) * 100) : 0,
+      prixMoyen: p.length ? Math.round(p.reduce((s, x) => s + x, 0) / p.length) : null,
+      prixMin: p.length ? Math.min(...p) : null,
+      prixMax: p.length ? Math.max(...p) : null,
+      nbPrix: p.length,
+    };
+  });
+
+  return { marquesCibles: cibles, totalPoints, pointsAvecCible: points.length, parMarque, points };
+}
