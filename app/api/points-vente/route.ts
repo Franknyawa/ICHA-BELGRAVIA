@@ -21,6 +21,9 @@ export async function GET(req: NextRequest) {
   const pageSize = 20;
   const villeId = searchParams.get("villeId") || undefined;
   const typeId = searchParams.get("typeId") || undefined;
+  // Plusieurs types : « inclure » = seulement ces types, « exclure » = tous sauf ces types.
+  const typeIds = (searchParams.get("typeIds") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 50);
+  const exclure = searchParams.get("typeMode") === "exclure";
   const quartier = searchParams.get("quartier") || undefined;
   const q = searchParams.get("q") || undefined;
   // Filtre par jour (heure du Cameroun) : "du" / "au" inclus. "base" choisit
@@ -51,6 +54,14 @@ export async function GET(req: NextRequest) {
         ? [{ visites: { some: { potentielEstime: potentiel as "FORT" | "MOYEN" | "FAIBLE" } } }]
         : []),
       ...(typeId ? [{ OR: [{ typeId }, { typesLies: { some: { typeId } } }] }] : []),
+      ...(typeIds.length
+        ? exclure
+          ? [
+              { OR: [{ typeId: null }, { typeId: { notIn: typeIds } }] },
+              { typesLies: { none: { typeId: { in: typeIds } } } },
+            ]
+          : [{ OR: [{ typeId: { in: typeIds } }, { typesLies: { some: { typeId: { in: typeIds } } } }] }]
+        : []),
       ...(q
         ? [
             {

@@ -30,7 +30,7 @@ type PointVente = {
 
 type Referentiels = { villes: { id: string; nom: string }[]; types: { id: string; nom: string }[] };
 
-const FILTRES_VIDES = { villeId: "", typeId: "", quartier: "", q: "", du: "", au: "", base: "recensement", potentiel: "", client: "" };
+const FILTRES_VIDES = { villeId: "", typeIds: [] as string[], typeMode: "inclure" as "inclure" | "exclure", quartier: "", q: "", du: "", au: "", base: "recensement", potentiel: "", client: "" };
 
 type Groupe = "" | "ville" | "quartier" | "type" | "agent" | "potentiel" | "jour";
 type Tri = "recent" | "ancien" | "nom" | "visites" | "commandes";
@@ -98,6 +98,7 @@ export default function PointsDeVentePage() {
   const [tri, setTri] = useState<Tri>("recent");
   const [ordreGroupes, setOrdreGroupes] = useState<"effectif" | "alpha">("effectif");
   const [chargement, setChargement] = useState(true);
+  const [menuTypes, setMenuTypes] = useState(false);
   const [exportEnCours, setExportEnCours] = useState<"pdf" | "csv" | null>(null);
   const vueGroupee = groupe !== "";
   // Un tri autre que « récents » doit porter sur tous les points, pas sur une seule page.
@@ -106,7 +107,10 @@ export default function PointsDeVentePage() {
   function params(p: number) {
     const s = new URLSearchParams({ page: String(p) });
     if (filtres.villeId) s.set("villeId", filtres.villeId);
-    if (filtres.typeId) s.set("typeId", filtres.typeId);
+    if (filtres.typeIds.length) {
+      s.set("typeIds", filtres.typeIds.join(","));
+      s.set("typeMode", filtres.typeMode);
+    }
     if (filtres.quartier) s.set("quartier", filtres.quartier);
     if (filtres.q) s.set("q", filtres.q);
     if (filtres.potentiel) s.set("potentiel", filtres.potentiel);
@@ -121,7 +125,10 @@ export default function PointsDeVentePage() {
     const morceaux: string[] = [];
     if (filtres.villeId) morceaux.push(`Ville : ${ref?.villes.find((v) => v.id === filtres.villeId)?.nom || filtres.villeId}`);
     if (filtres.quartier) morceaux.push(`Quartier : ${filtres.quartier}`);
-    if (filtres.typeId) morceaux.push(`Type : ${ref?.types.find((t) => t.id === filtres.typeId)?.nom || filtres.typeId}`);
+    if (filtres.typeIds.length) {
+      const noms = filtres.typeIds.map((id) => ref?.types.find((t) => t.id === id)?.nom || id).join(", ");
+      morceaux.push(filtres.typeMode === "exclure" ? `Tous types sauf : ${noms}` : `Types : ${noms}`);
+    }
     if (filtres.potentiel) morceaux.push(`Potentiel : ${LIBELLE_POTENTIEL[filtres.potentiel]}`);
     if (filtres.client) morceaux.push(filtres.client === "oui" ? "Déjà clients" : "Prospects sans commande");
     if (filtres.q) morceaux.push(`Recherche : "${filtres.q}"`);
@@ -413,10 +420,59 @@ export default function PointsDeVentePage() {
           value={filtres.quartier}
           onChange={(e) => setFiltres({ ...filtres, quartier: e.target.value })}
         />
-        <select className="field-input max-w-[190px]" value={filtres.typeId} onChange={(e) => setFiltres({ ...filtres, typeId: e.target.value })}>
-          <option value="">Tous les types</option>
-          {ref?.types.map((t) => <option key={t.id} value={t.id}>{t.nom}</option>)}
-        </select>
+        <div className="relative">
+          <button
+            type="button"
+            className="field-input flex max-w-[260px] items-center gap-2 text-left"
+            aria-expanded={menuTypes}
+            onClick={() => setMenuTypes(!menuTypes)}
+          >
+            <span className={`truncate ${filtres.typeIds.length ? "font-semibold text-ink" : "text-ink-muted"}`}>
+              {filtres.typeIds.length
+                ? `${filtres.typeMode === "exclure" ? "Sauf : " : ""}${filtres.typeIds.map((id) => ref?.types.find((t) => t.id === id)?.nom || "").filter(Boolean).join(", ")}`
+                : "Tous les types"}
+            </span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden className="ml-auto shrink-0"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+          {menuTypes && (
+            <div className="absolute left-0 top-full z-30 mt-1 w-[300px] rounded-xl border border-line bg-bg-card p-3 shadow-lg">
+              <div className="mb-2 flex gap-2">
+                {(["inclure", "exclure"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setFiltres({ ...filtres, typeMode: m })}
+                    className={`flex-1 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                      filtres.typeMode === m ? (m === "exclure" ? "border-danger bg-danger/10 text-danger" : "border-brass bg-brass/15 text-brass") : "border-line text-ink-muted"
+                    }`}
+                  >
+                    {m === "inclure" ? "Seulement ces types" : "Tous sauf ces types"}
+                  </button>
+                ))}
+              </div>
+              <div className="max-h-64 space-y-1 overflow-y-auto">
+                {ref?.types.map((t) => {
+                  const coche = filtres.typeIds.includes(t.id);
+                  return (
+                    <label key={t.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-bg-elevated">
+                      <input
+                        type="checkbox"
+                        className="accent-[#A67C23]"
+                        checked={coche}
+                        onChange={() => setFiltres({ ...filtres, typeIds: coche ? filtres.typeIds.filter((x) => x !== t.id) : [...filtres.typeIds, t.id] })}
+                      />
+                      <span className={coche && filtres.typeMode === "exclure" ? "text-danger line-through" : "text-ink"}>{t.nom}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="mt-2 flex justify-between text-sm">
+                <button type="button" className="text-ink-muted underline hover:text-brass" onClick={() => setFiltres({ ...filtres, typeIds: [] })}>Tout désélectionner</button>
+                <button type="button" className="font-semibold text-brass" onClick={() => setMenuTypes(false)}>Fermer</button>
+              </div>
+            </div>
+          )}
+        </div>
         <select className="field-input max-w-[170px]" value={filtres.potentiel} onChange={(e) => setFiltres({ ...filtres, potentiel: e.target.value })}>
           <option value="">Tout potentiel</option>
           <option value="FORT">Potentiel fort</option>
