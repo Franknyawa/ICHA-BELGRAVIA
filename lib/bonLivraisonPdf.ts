@@ -1,5 +1,6 @@
 "use client";
 
+import { ajouterPiedDePage, HAUTEUR_PIED_DE_PAGE } from "./piedDePagePdf";
 import { formaterQuantiteLigne } from "./quantites";
 import { formaterMontant } from "./facturePdf";
 import { libelleModePaiement } from "./pricing";
@@ -109,7 +110,7 @@ export async function genererBonLivraisonPdf(data: BonLivraisonData) {
     alternateRowStyles: { fillColor: [250, 247, 238] },
     styles: { fontSize: 9.5, textColor: COULEUR_ENCRE, cellPadding: 3 },
     columnStyles: { 1: { halign: "center" } },
-    margin: { left: 14, right: 14 },
+    margin: { left: 14, right: 14, bottom: HAUTEUR_PIED_DE_PAGE + 4 },
   });
 
   // --- Bloc récap paiement ----------------------------------------------------
@@ -144,26 +145,27 @@ export async function genererBonLivraisonPdf(data: BonLivraisonData) {
     doc.text(`${formaterMontant(data.resteAPayer)} FCFA`, largeur - 14, y, { align: "right" });
   }
 
-  // --- Signatures --------------------------------------------------------
-  const ySignatures = Math.max(y + 30, doc.internal.pageSize.getHeight() - 45);
-  doc.setDrawColor(210, 200, 175);
+  // --- Signatures : magasinier, commercial / transporteur, société ---------------
+  const hauteurPage = doc.internal.pageSize.getHeight();
+  if (y + 30 > hauteurPage - HAUTEUR_PIED_DE_PAGE - 6) {
+    doc.addPage();
+    y = 30;
+  }
+  const ySignatures = Math.max(y + 30, hauteurPage - HAUTEUR_PIED_DE_PAGE - 14);
+  doc.setDrawColor(150, 150, 150);
   doc.setLineWidth(0.3);
-  doc.line(14, ySignatures, 90, ySignatures);
-  doc.line(largeur - 90, ySignatures, largeur - 14, ySignatures);
+  const colonne = (largeur - 28 - 2 * 10) / 3; // 3 colonnes séparées de 10 mm
+  const libelles = ["Signature Magasinier", "Signature Commercial / Transporteur", "Signature ETS SIRI IMPORT"];
   doc.setFontSize(8.5);
   doc.setTextColor(...COULEUR_TEXTE_ATT);
   doc.setFont("helvetica", "normal");
-  doc.text("Signature du client (réception)", 14, ySignatures + 5);
-  doc.text(`Signature — ${data.commercialNom}`, largeur - 90, ySignatures + 5);
+  libelles.forEach((t, i) => {
+    const x0 = 14 + i * (colonne + 10);
+    doc.line(x0, ySignatures, x0 + colonne, ySignatures);
+    doc.text(t, x0 + colonne / 2, ySignatures + 5, { align: "center", maxWidth: colonne });
+  });
 
-  // --- Pied de page --------------------------------------------------------
-  const hauteurPage = doc.internal.pageSize.getHeight();
-  doc.setDrawColor(226, 220, 200);
-  doc.line(14, hauteurPage - 14, largeur - 14, hauteurPage - 14);
-  doc.setFontSize(8);
-  doc.setTextColor(150, 145, 130);
-  doc.setFont("helvetica", "italic");
-  doc.text(`Merci pour votre confiance — ${NOM_APP_COMPLET}`, largeur / 2, hauteurPage - 8, { align: "center" });
+  ajouterPiedDePage(doc);
 
   doc.save(`${data.nomFichier || `bon-livraison-${data.pointVenteNom.replace(/\s+/g, "-").toLowerCase()}-${data.numero}`}.pdf`);
 }

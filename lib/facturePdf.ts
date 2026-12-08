@@ -1,5 +1,6 @@
 "use client";
 
+import { ajouterPiedDePage, HAUTEUR_PIED_DE_PAGE } from "./piedDePagePdf";
 import { formaterQuantiteLigne } from "./quantites";
 import { libelleModePaiement } from "./pricing";
 import { ajouterLogoPdf, ajouterFiligrane } from "./logoPdf";
@@ -178,7 +179,7 @@ export async function genererFacturePdf(data: FactureData) {
       4: { halign: "center", cellWidth: 20 },
       5: { halign: "right", fontStyle: "bold", cellWidth: 30 },
     },
-    margin: { left: 14, right: 14 },
+    margin: { left: 14, right: 14, bottom: HAUTEUR_PIED_DE_PAGE + 4 },
   });
 
   // --- Totaux ----------------------------------------------------------------
@@ -245,6 +246,8 @@ export async function genererFacturePdf(data: FactureData) {
   doc.setTextColor(...GRIS);
   doc.text("Signature Siri Import", 56, ys + 6, { align: "center" });
   doc.text(`Signature ${data.pointVenteNom}`, L - 56, ys + 6, { align: "center", maxWidth: 80 });
+
+  ajouterPiedDePage(doc);
 
   // --- Filigrane sur chaque page -----------------------------------------------
   const pages = doc.getNumberOfPages();
