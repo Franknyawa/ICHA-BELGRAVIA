@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { IconStorefront, IconPhone, IconArrowRight, IconUsers } from "@/components/icons";
+import { IconStorefront, IconPhone, IconArrowRight, IconUsers, IconPlus } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { nombreFr } from "@/lib/format";
 
@@ -85,7 +85,8 @@ export default function ClientsPage() {
         {filtres.map((c) => {
           const tel = c.telVendeur || c.telPatron;
           return (
-            <Link key={c.id} href={`/clients/${c.id}`} className="field-card flex flex-wrap items-center gap-x-4 gap-y-2 !py-3 transition-colors hover:border-brass/50">
+            <div key={c.id} className="field-card flex items-center gap-3 !py-3 transition-colors hover:border-brass/50">
+            <Link href={`/clients/${c.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brass/10 text-brass">
                 <IconStorefront className="h-4 w-4" />
               </span>
@@ -118,6 +119,11 @@ export default function ClientsPage() {
               <span className="hidden text-xs text-ink-muted sm:block">Dernière : {dateFr(c.derniereCommande)}</span>
               <IconArrowRight className="h-4 w-4 text-ink-muted" />
             </Link>
+            <Link href={`/commandes/nouvelle?client=${c.id}`} className="btn-secondary shrink-0" title="Passer une commande pour ce client">
+              <IconPlus className="h-4 w-4" />
+              <span className="hidden sm:inline">Commander</span>
+            </Link>
+            </div>
           );
         })}
         {!chargement && !erreur && filtres.length === 0 && (

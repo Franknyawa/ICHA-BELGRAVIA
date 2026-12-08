@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { peut, peutSaisirCommande } from "@/lib/permissions";
 import { quantiteCartonValide, arrondirBouteille } from "@/lib/quantites";
+import { premieresCommandes } from "@/lib/reassort";
 import { ID_CLIENT_DIVERS } from "@/lib/clientDivers";
 import { dateValide, debutJour, ajouterJours, aujourdhuiISO } from "@/lib/dates";
 import { prochainNumero } from "@/lib/numerotation";
@@ -421,6 +422,7 @@ export async function GET(req: NextRequest) {
         pointVente: {
           select: {
             id: true,
+            estDivers: true,
             nomEtablissement: true,
             nomVendeur: true,
             telVendeur: true,
@@ -443,5 +445,13 @@ export async function GET(req: NextRequest) {
     compteurs[c.statut as keyof typeof compteurs] = c._count;
   }
 
-  return NextResponse.json({ items, total, page, pageSize, compteurs });
+  // Badge « Nouveau client » / « Réassort » : la 1re commande (non annulée) d'un point de vente est un nouveau client.
+  const premieres = await premieresCommandes([...new Set(items.map((c: { pointVenteId: string }) => c.pointVenteId))]);
+  const avecType = items.map((c) => {
+    const annulee = Number(c.montantTotal) > 0 && Number(c.avoirsTotal) >= Number(c.montantTotal);
+    const typeClient = annulee || c.pointVente?.estDivers ? null : premieres.has(c.id) ? "NOUVEAU" : "REASSORT";
+    return { ...c, typeClient };
+  });
+
+  return NextResponse.json({ items: avecType, total, page, pageSize, compteurs });
 }

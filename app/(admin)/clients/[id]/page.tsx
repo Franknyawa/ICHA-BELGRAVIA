@@ -4,7 +4,7 @@ import { formaterQuantiteLigne } from "@/lib/quantites";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { IconStorefront, IconPhone, IconPin, IconClipboard, IconMap, IconPrinter, IconDownload, IconReceipt, IconCalendar } from "@/components/icons";
+import { IconStorefront, IconPhone, IconPin, IconClipboard, IconMap, IconPrinter, IconDownload, IconReceipt, IconCalendar, IconPlus } from "@/components/icons";
 import { ChargementPage } from "@/components/Spinner";
 import { nombreFr } from "@/lib/format";
 import { exporterClientPdf, montantPdf } from "@/lib/clientPdf";
@@ -169,6 +169,10 @@ export default function ClientProfilPage() {
             </div>
           </div>
           <div className="no-print flex flex-wrap gap-2">
+            <Link href={`/commandes/nouvelle?client=${client.id}`} className="btn-primary">
+              <IconPlus className="h-4 w-4" />
+              Nouvelle commande
+            </Link>
             <Link href={`/points-de-vente/${client.id}`} className="btn-secondary">
               <IconClipboard className="h-4 w-4" />
               Données recensées

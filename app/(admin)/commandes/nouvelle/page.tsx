@@ -86,6 +86,21 @@ export default function NouvelleCommandeBureau() {
     } catch {}
   }, []);
 
+  // Arrivée depuis la fiche d'un client : le client est déjà choisi.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("client");
+    if (!id) return;
+    fetch(`/api/points-vente/recherche?id=${encodeURIComponent(id)}`)
+      .then((r) => (r.ok ? r.json() : { points: [] }))
+      .then((d) => {
+        if (d.points?.[0]) {
+          setOnglet("EXISTANT");
+          setClient(d.points[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => setRole(m?.role ?? null)).catch(() => {});
     fetch("/api/referentiels").then((r) => r.json()).then((d) => {

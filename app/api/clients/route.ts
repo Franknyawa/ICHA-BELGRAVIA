@@ -22,6 +22,8 @@ export async function GET() {
   type Agg = { commandes: number; facture: number; encaisse: number; derniere: Date };
   const parPv = new Map<string, Agg>();
   for (const c of commandes) {
+    // Une commande annulée (entièrement créditée) ne compte plus pour le point de vente.
+    if (Number(c.montantTotal) > 0 && Number(c.avoirsTotal) >= Number(c.montantTotal)) continue;
     const a = parPv.get(c.pointVenteId) || { commandes: 0, facture: 0, encaisse: 0, derniere: c.dateCommande };
     a.commandes += 1;
     if (c.statut !== "NON_TRAITEE") {

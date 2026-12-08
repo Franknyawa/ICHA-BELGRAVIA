@@ -27,6 +27,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 403 });
   }
 
+  // Un client précis (bouton « Nouvelle commande » depuis sa fiche) : renvoie ce seul point de vente.
+  const idDemande = req.nextUrl.searchParams.get("id");
+  if (idDemande) {
+    const p = await prisma.pointVente.findUnique({ where: { id: idDemande }, include: { ville: true } });
+    if (!p || p.estDivers) return NextResponse.json({ points: [] });
+    return NextResponse.json({ points: [{ id: p.id, nomEtablissement: p.nomEtablissement, nomVendeur: p.nomVendeur, telVendeur: p.telVendeur, quartier: p.quartier, ville: p.ville?.nom || null, distanceKm: null }] });
+  }
+
   const q = req.nextUrl.searchParams.get("q")?.trim() || "";
   const latParam = req.nextUrl.searchParams.get("lat");
   const lngParam = req.nextUrl.searchParams.get("lng");

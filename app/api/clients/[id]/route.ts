@@ -48,6 +48,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     },
   });
   if (!pv) return NextResponse.json({ error: "Client introuvable." }, { status: 404 });
+  // Les commandes annulées (entièrement créditées) ne comptent plus pour le point de vente.
+  pv.commandes = pv.commandes.filter((c) => !(Number(c.montantTotal) > 0 && Number(c.avoirsTotal) >= Number(c.montantTotal)));
   if (pv.commandes.length === 0) return NextResponse.json({ error: "Ce point de vente n'a encore passé aucune commande." }, { status: 404 });
 
   const ops = await prisma.operationCaisse.findMany({

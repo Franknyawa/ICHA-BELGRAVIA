@@ -49,6 +49,7 @@ type Commande = {
   resteAPayer: string;
   montantRecu?: string;
   avoirsTotal?: string;
+  typeClient?: "NOUVEAU" | "REASSORT" | null;
   observations: string | null;
   pointVente: {
     nomEtablissement: string;
@@ -537,7 +538,21 @@ export default function CommandesPage() {
                           <IconStorefront className="h-4 w-4" />
                         </span>
                         <div className="min-w-0">
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           <h3 className="truncate font-menu text-base font-extrabold leading-tight text-ink">{c.pointVente.nomEtablissement}</h3>
+                          {c.typeClient === "NOUVEAU" && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-bold text-ok" title="Première commande de ce point de vente">
+                              <IconPlus className="h-3 w-3" />
+                              Nouveau client
+                            </span>
+                          )}
+                          {c.typeClient === "REASSORT" && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brass/15 px-2 py-0.5 text-[11px] font-bold text-brass" title="Ce point de vente a déjà commandé">
+                              <IconRefresh className="h-3 w-3" />
+                              Réassort
+                            </span>
+                          )}
+                          </div>
                           {contact && (
                             <p className="text-[13px] font-bold text-ink">
                               <span className="font-semibold text-ink-muted">Vendeur / répondant : </span>

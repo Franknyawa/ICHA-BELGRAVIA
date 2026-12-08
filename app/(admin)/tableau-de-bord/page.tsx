@@ -5,6 +5,7 @@ import BarreGraphique from "@/components/BarreGraphique";
 import GammeTabs from "@/components/GammeTabs";
 import ActiviteDuJour from "@/components/ActiviteDuJour";
 import PerformancesEquipe from "@/components/PerformancesCommerciaux";
+import ReassortClients from "@/components/ReassortClients";
 import VentesProduits from "@/components/VentesProduits";
 import type { GammeInfo } from "@/lib/gammesClient";
 import {
@@ -91,6 +92,8 @@ export default function TableauDeBordPage() {
           <VentesProduits gammeId={gammeId} />
 
           <PerformancesEquipe />
+
+          <ReassortClients />
 
           <p className="section-eyebrow mb-3">Répartitions</p>
           <div className="grid gap-4 md:grid-cols-2">
