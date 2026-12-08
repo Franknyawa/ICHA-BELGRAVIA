@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formaterQuantiteLigne } from "@/lib/quantites";
 import { nombreFr } from "@/lib/format";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import {
   IconPhone,
   IconPencil,
   IconRefresh,
-  IconCopy,
+  IconTrash,
   IconCalendar,
   IconPlus,
 } from "@/components/icons";
@@ -119,7 +120,10 @@ export default function CommandesPage() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [datesPrevues, setDatesPrevues] = useState<Record<string, string>>({});
   const [aModifier, setAModifier] = useState<Commande | null>(null);
+  const router = useRouter();
   const [aSupprimer, setASupprimer] = useState<Commande | null>(null);
+  // Dernière commande annulée : de quoi la refaire en un clic (saisie pré-remplie).
+  const [annulee, setAnnulee] = useState<{ nom: string; montant: string; refaire: unknown; encaissements: number } | null>(null);
   const ecriture = useEcriture("commandes");
   const [peutSaisir, setPeutSaisir] = useState(false);
   useEffect(() => {
@@ -277,11 +281,32 @@ export default function CommandesPage() {
     void ok;
   }
 
-  async function annulerDoublon() {
+  async function annulerCommande() {
     if (!aSupprimer) return;
     const c = aSupprimer;
     setASupprimer(null);
-    await appeler(`/api/commandes/${c.id}`, { method: "DELETE" }, c.id);
+    setEnCours(c.id);
+    setErreur(null);
+    try {
+      const res = await fetch(`/api/commandes/${c.id}`, { method: "DELETE" });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErreur(d.error || "Annulation impossible.");
+        return;
+      }
+      setAnnulee({ nom: c.pointVente.nomEtablissement, montant: c.montantTotal, refaire: d.refaire, encaissements: d.encaissementsAnnules || 0 });
+      await charger(1);
+    } finally {
+      setEnCours(null);
+    }
+  }
+
+  function refaireCommande() {
+    if (!annulee) return;
+    try {
+      sessionStorage.setItem("refaire-commande", JSON.stringify(annulee.refaire));
+    } catch {}
+    router.push("/commandes/nouvelle?refaire=1");
   }
 
   const totalToutesCommandes = compteurs.NON_TRAITEE + compteurs.EN_COURS_LIVRAISON + compteurs.LIVREE;
@@ -422,6 +447,20 @@ export default function CommandesPage() {
           );
         })}
       </div>
+
+      {annulee && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-ok/30 bg-ok/10 px-4 py-3 text-sm text-ink">
+          <IconCheckCircle className="h-4 w-4 shrink-0 text-ok" />
+          <span className="min-w-0 flex-1">
+            <b>Commande de {annulee.nom} annulée</b> ({fcfa(annulee.montant)} FCFA) : stock remis{annulee.encaissements > 0 ? `, ${annulee.encaissements} encaissement${annulee.encaissements > 1 ? "s" : ""} annulé${annulee.encaissements > 1 ? "s" : ""} en caisse` : ""}.
+          </span>
+          <button className="btn-primary" onClick={refaireCommande}>
+            <IconRefresh className="h-4 w-4" />
+            Refaire cette commande
+          </button>
+          <button className="btn-secondary" onClick={() => setAnnulee(null)}>Fermer</button>
+        </div>
+      )}
 
       {erreur && (
         <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-medium text-danger">
@@ -589,10 +628,10 @@ export default function CommandesPage() {
                           Réactiver
                         </button>
                       )}
-                      {ecriture && c.statut === "LIVREE" && (
-                        <button className="btn-secondary !text-[rgb(126,34,206)]" disabled={occupe} onClick={() => setASupprimer(c)}>
-                          <IconCopy className="h-4 w-4" />
-                          Doublon livré
+                      {ecriture && (
+                        <button className="btn-secondary !text-danger" disabled={occupe} onClick={() => setASupprimer(c)} title="Annuler la commande (stock et encaissements remis à zéro) pour pouvoir la refaire">
+                          <IconTrash className="h-4 w-4" />
+                          Annuler la commande
                         </button>
                       )}
                       <span className="ml-auto flex flex-wrap gap-1.5">
@@ -654,11 +693,11 @@ export default function CommandesPage() {
 
       <ConfirmDialog
         open={!!aSupprimer}
-        title="Annuler ce doublon livré ?"
-        message={`La commande de ${aSupprimer?.pointVente.nomEtablissement ?? ""} (${aSupprimer ? fcfa(aSupprimer.montantTotal) : ""} FCFA) sera annulée par une facture retour totale (FR) : les cartons retournent en stock. Les encaissements éventuels doivent d'abord être annulés dans la Caisse. Cette action est définitive.`}
-        confirmLabel="Annuler le doublon"
+        title="Annuler cette commande ?"
+        message={`La commande de ${aSupprimer?.pointVente.nomEtablissement ?? ""} (${aSupprimer ? fcfa(aSupprimer.montantTotal) : ""} FCFA) sera annulée : les cartons retournent en stock et ses encaissements en caisse sont annulés.${aSupprimer?.numeroFV ? " Une facture retour totale (FR) sera émise car la facture existe déjà." : ""} Vous pourrez ensuite la refaire en un clic.`}
+        confirmLabel="Annuler la commande"
         cancelLabel="Garder"
-        onConfirm={annulerDoublon}
+        onConfirm={annulerCommande}
         onCancel={() => setASupprimer(null)}
       />
     </div>

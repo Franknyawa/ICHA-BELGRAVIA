@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * toute écriture ; le superviseur peut seulement lire) :
  *  - GET    : commande + catalogue de sa gamme + barème, pour la fenêtre de modification.
  *  - PATCH  : { action: "MODIFIER" | "MODE" | "REACTIVER" }
- *  - DELETE : annulation d'un doublon livré (remet le stock, supprime la commande).
+ *  - DELETE : annulation d'une commande (remet le stock, annule ses encaissements, la supprime ou la solde par une FR).
  *
  * Règle commune : dès qu'un encaissement existe en caisse pour la commande, on
  * ne modifie plus son montant ni son statut — il faut d'abord annuler
@@ -261,19 +261,81 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 }
 
-/** Annule un doublon livré : les cartons retournent en stock et la commande disparaît des totaux. */
+/**
+ * Annule une commande enregistrée (à traiter, validée ou livrée) pour pouvoir la refaire :
+ *  - ses encaissements en caisse sont annulés automatiquement (la commande sort des encaissements) ;
+ *  - les cartons (et échantillons) retournent en stock ;
+ *  - jamais facturée : la commande disparaît. Déjà facturée : elle est annulée par une facture retour totale (FR),
+ *    on ne supprime jamais une facture numérotée.
+ * La réponse contient de quoi pré-remplir une nouvelle saisie (`refaire`).
+ */
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getSession();
   if (!aEcriture(session, "commandes")) return NextResponse.json({ error: "Non autorisé." }, { status: 403 });
 
   try {
     const resultat = await transaction(async (tx) => {
-      const c = await tx.commande.findUnique({ where: { id: params.id }, select: { ...SELECT, numeroFV: true, lignes: { select: { id: true, produitId: true, quantite: true } } } });
+      const c = await tx.commande.findUnique({
+        where: { id: params.id },
+        select: {
+          ...SELECT,
+          numeroFV: true,
+          pointVenteId: true,
+          commercialId: true,
+          dateCommande: true,
+          dateLivraison: true,
+          observations: true,
+          gammeId: true,
+          commercial: { select: { identifiant: true } },
+          pointVente: { select: { id: true, nomEtablissement: true, nomVendeur: true, telVendeur: true, quartier: true, estDivers: true, ville: { select: { nom: true } } } },
+          lignes: { select: { id: true, produitId: true, quantite: true, prixUnitaire: true } },
+        },
+      });
       if (!c) throw new Refus(404, "Commande introuvable.");
-      if (c.statut !== "LIVREE") throw new Refus(409, "Seule une commande livrée peut être annulée comme doublon.");
-      if (await aDesEncaissements(tx, c.id)) {
-        throw new Refus(409, "Des encaissements existent en caisse pour cette commande : annulez-les d'abord dans la Caisse.");
+
+      // Un remboursement client déjà versé est lié à une facture d'avoir / retour : on ne l'annule pas ici.
+      const rembourse = await tx.operationCaisse.count({ where: { commandeId: c.id, categorie: "REMBOURSEMENT_CLIENT" } });
+      if (rembourse > 0) throw new Refus(409, "Un remboursement client a déjà été fait pour cette commande : elle ne peut plus être annulée.");
+
+      // Encaissements de la commande : annulés d'office (la commande sort de la caisse).
+      const encaissements = await tx.operationCaisse.findMany({
+        where: { commandeId: c.id, categorie: { in: ["ENCAISSEMENT_COMMANDE", "ENCAISSEMENT_CREDIT"] } },
+        select: { id: true, categorie: true, montant: true },
+      });
+      const encaisseCredit = encaissements.filter((o) => o.categorie === "ENCAISSEMENT_CREDIT").reduce((t, o) => t + Number(o.montant), 0);
+      if (encaissements.length > 0) {
+        await tx.operationCaisse.deleteMany({ where: { id: { in: encaissements.map((o) => o.id) } } });
       }
+
+      // Échantillons sortis du stock avec la commande : ils y retournent aussi.
+      const echantillons = await tx.mouvementStock.findMany({
+        where: { referenceType: "ECHANTILLON", referenceId: c.id },
+        select: { id: true, produitId: true, quantiteCartons: true },
+      });
+      const rendreAuStock = async (produitId: string, quantite: number, note: string) => {
+        await tx.stock.upsert({
+          where: { produitId },
+          update: { quantiteCartons: { increment: quantite } },
+          create: { produitId, quantiteCartons: quantite, seuilAlerte: 20 },
+        });
+        await tx.$executeRaw`UPDATE stock SET quantite_cartons = ROUND(quantite_cartons * 24) / 24 WHERE produit_id = ${produitId}`;
+        await tx.mouvementStock.create({ data: { produitId, type: "ENTREE", quantiteCartons: quantite, referenceType: "COMMANDE", referenceId: c.id, note } });
+      };
+      for (const m of echantillons) await rendreAuStock(m.produitId, m.quantiteCartons, "Annulation de commande — échantillons");
+
+      const refaire = {
+        pointVente: c.pointVente.estDivers ? null : { id: c.pointVente.id, nomEtablissement: c.pointVente.nomEtablissement, nomVendeur: c.pointVente.nomVendeur, telVendeur: c.pointVente.telVendeur, quartier: c.pointVente.quartier, ville: c.pointVente.ville?.nom ?? null },
+        divers: c.pointVente.estDivers,
+        commercialId: c.commercial.identifiant === "vente-bureau" ? "VENTE_BUREAU" : c.commercialId,
+        gammeId: c.gammeId,
+        lignes: c.lignes.filter((l) => l.produitId).map((l) => ({ produitId: l.produitId as string, quantite: l.quantite })),
+        prixNegocie: c.prixNegocie ? Number(c.lignes[0]?.prixUnitaire ?? 0) : 0,
+        modePaiement: c.modePaiement,
+        operateurMobile: c.operateurMobile,
+        dateCommande: c.dateCommande.toISOString().slice(0, 10),
+        dateLivraison: c.dateLivraison ? c.dateLivraison.toISOString().slice(0, 10) : "",
+        observations: c.observations ?? "",
+      };
 
       // Facture de vente déjà émise : on ne supprime jamais une facture numérotée. L'annulation se fait par une
       // facture retour totale (FR) : le stock est remis, la créance tombe à zéro, la piste d'audit reste intacte.
@@ -282,40 +344,36 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
         const dejaParLigne = new Map(deja.map((r) => [r.ligneCommandeId, Number(r._sum.quantite || 0)]));
         const restantes = c.lignes
           .map((l) => ({ ligneId: l.id, quantite: l.quantite - (dejaParLigne.get(l.id) || 0) }))
-          .filter((l) => l.quantite > 0);
+          .filter((l) => l.quantite > 1e-9);
         if (restantes.length === 0) throw new Refus(409, "Cette facture est déjà entièrement couverte par des factures retour / d'avoir.");
+        if (encaisseCredit > 0) await tx.commande.update({ where: { id: c.id }, data: { montantRecu: { decrement: encaisseCredit } } });
         try {
-          return await emettreDocumentCorrectif(tx, {
+          const doc = await emettreDocumentCorrectif(tx, {
             type: "FR",
             commandeId: c.id,
             lignes: restantes,
-            motif: "Annulation d'un doublon livré",
+            motif: "Annulation de commande",
             destination: "STOCK",
             creeParId: session!.userId,
           });
+          return { numero: doc.numero, refaire, encaissementsAnnules: encaissements.length };
         } catch (e) {
           if (e instanceof RefusDocument) throw new Refus(e.status, e.message);
           throw e;
         }
       }
 
-      // Commande livrée avant la numérotation (jamais facturée) : suppression comme avant.
+      // Jamais facturée : les cartons retournent en stock et la commande est supprimée.
+      await verifierSansDocumentCorrectif(tx, c.id);
       for (const l of c.lignes) {
         if (!l.produitId) continue;
-        await tx.stock.upsert({
-          where: { produitId: l.produitId },
-          update: { quantiteCartons: { increment: l.quantite } },
-          create: { produitId: l.produitId, quantiteCartons: l.quantite, seuilAlerte: 20 },
-        });
-        await tx.mouvementStock.create({
-          data: { produitId: l.produitId, type: "ENTREE", quantiteCartons: l.quantite, referenceType: "COMMANDE", referenceId: c.id, note: "Annulation d'un doublon livré" },
-        });
+        await rendreAuStock(l.produitId, l.quantite, "Annulation de commande");
       }
       await tx.notification.deleteMany({ where: { commandeId: c.id } });
       await tx.commande.delete({ where: { id: c.id } }); // les lignes partent en cascade
-      return null;
+      return { numero: null as string | null, refaire, encaissementsAnnules: encaissements.length };
     });
-    return NextResponse.json({ ok: true, numero: resultat?.numero ?? null });
+    return NextResponse.json({ ok: true, ...resultat });
   } catch (e) {
     return reponseErreur(e);
   }

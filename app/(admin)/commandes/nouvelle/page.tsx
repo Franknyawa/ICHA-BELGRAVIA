@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { v4 as uuid } from "uuid";
 import { IconReceipt, IconStorefront, IconClipboard, IconCheckCircle, IconPlus } from "@/components/icons";
@@ -61,6 +61,31 @@ export default function NouvelleCommandeBureau() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [fait, setFait] = useState<{ numero: string; detail: string } | null>(null);
 
+  // Commande annulée à refaire : la saisie est pré-remplie avec son contenu (client, quantités, prix, paiement).
+  const refaire = useRef<{ prixNegocie?: number; gammeId?: string | null } | null>(null);
+  useEffect(() => {
+    try {
+      const brut = sessionStorage.getItem("refaire-commande");
+      if (!brut) return;
+      sessionStorage.removeItem("refaire-commande");
+      const r = JSON.parse(brut);
+      refaire.current = r;
+      if (r.divers) setOnglet("DIVERS");
+      else if (r.pointVente) {
+        setOnglet("EXISTANT");
+        setClient(r.pointVente);
+      }
+      if (r.gammeId) setGammeId(r.gammeId);
+      setQuantites(Object.fromEntries((r.lignes || []).map((l: { produitId: string; quantite: number }) => [l.produitId, l.quantite])));
+      if (r.modePaiement) setModePaiement(r.modePaiement);
+      if (r.operateurMobile) setOperateurMobile(r.operateurMobile);
+      if (r.commercialId) setCommercialId(r.commercialId);
+      if (r.dateCommande) setDateCommande(r.dateCommande);
+      if (r.dateLivraison) setDateLivraison(r.dateLivraison);
+      if (r.observations) setObservations(r.observations);
+    } catch {}
+  }, []);
+
   useEffect(() => {
     fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => setRole(m?.role ?? null)).catch(() => {});
     fetch("/api/referentiels").then((r) => r.json()).then((d) => {
@@ -95,7 +120,8 @@ export default function NouvelleCommandeBureau() {
   }, [clientExistantId]);
   useEffect(() => {
     const m = prixMemo[gammeId];
-    setEtatPrix((e) => ({ prix: m ? String(m) : "", memoriser: false, unite: e.unite }));
+    const reprise = refaire.current?.prixNegocie;
+    setEtatPrix((e) => ({ prix: reprise ? String(reprise) : m ? String(m) : "", memoriser: false, unite: e.unite }));
   }, [prixMemo, gammeId, onglet]);
 
   const gammeChoisie = gammes.find((g) => g.id === gammeId);
@@ -107,6 +133,7 @@ export default function NouvelleCommandeBureau() {
   const { montantRecu, resteAPayer } = calculerPaiement(modePaiement, montantTotal, montantRecuSaisi, mobileMoneyConfirme) as any;
 
   function changerGamme(id: string) {
+    refaire.current = null;
     setGammeId(id);
     setQuantites({});
   }
@@ -201,7 +228,7 @@ export default function NouvelleCommandeBureau() {
               <p className="truncate font-bold text-ink">{client.nomEtablissement}</p>
               <p className="text-xs text-ink-muted">{[client.nomVendeur, client.quartier, client.ville].filter(Boolean).join(" · ")}</p>
             </div>
-            <button type="button" className="text-xs font-bold text-brass hover:underline" onClick={() => { setClient(null); setRecherche(""); }}>Changer</button>
+            <button type="button" className="text-xs font-bold text-brass hover:underline" onClick={() => { refaire.current = null; setClient(null); setRecherche(""); }}>Changer</button>
           </div>
         ) : (
           <div>
