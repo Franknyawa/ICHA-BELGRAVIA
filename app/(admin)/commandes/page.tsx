@@ -694,7 +694,7 @@ export default function CommandesPage() {
       <ConfirmDialog
         open={!!aSupprimer}
         title="Annuler cette commande ?"
-        message={`La commande de ${aSupprimer?.pointVente.nomEtablissement ?? ""} (${aSupprimer ? fcfa(aSupprimer.montantTotal) : ""} FCFA) sera annulée : les cartons retournent en stock et ses encaissements en caisse sont annulés.${aSupprimer?.numeroFV ? " Une facture retour totale (FR) sera émise car la facture existe déjà." : ""} Vous pourrez ensuite la refaire en un clic.`}
+        message={`La commande de ${aSupprimer?.pointVente.nomEtablissement ?? ""} (${aSupprimer ? fcfa(aSupprimer.montantTotal) : ""} FCFA) sera annulée : les cartons retournent en stock et ses encaissements en caisse sont annulés.${aSupprimer?.numeroFV ? " Une facture retour totale (FR) sera émise car la facture existe déjà ; la commande sera archivée (visible dans Archives) et ne figurera plus dans les commandes en cours." : ""} Vous pourrez ensuite la refaire en un clic.`}
         confirmLabel="Annuler la commande"
         cancelLabel="Garder"
         onConfirm={annulerCommande}

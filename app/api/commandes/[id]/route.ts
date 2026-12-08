@@ -267,6 +267,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
  *  - les cartons (et échantillons) retournent en stock ;
  *  - jamais facturée : la commande disparaît. Déjà facturée : elle est annulée par une facture retour totale (FR),
  *    on ne supprime jamais une facture numérotée.
+ * Une commande soldée par FR est archivée d'office : elle disparaît des commandes en cours.
  * La réponse contient de quoi pré-remplir une nouvelle saisie (`refaire`).
  */
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
@@ -356,6 +357,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
             destination: "STOCK",
             creeParId: session!.userId,
           });
+          // Commande annulée : elle quitte les commandes en cours (elle reste consultable dans les Archives).
+          await tx.commande.update({ where: { id: c.id }, data: { archiveeLe: new Date() } });
           return { numero: doc.numero, refaire, encaissementsAnnules: encaissements.length };
         } catch (e) {
           if (e instanceof RefusDocument) throw new Refus(e.status, e.message);
