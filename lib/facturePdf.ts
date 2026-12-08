@@ -1,6 +1,6 @@
 "use client";
 
-import { formaterCartons } from "./quantites";
+import { formaterQuantiteLigne } from "./quantites";
 import { libelleModePaiement } from "./pricing";
 import { ajouterLogoPdf, ajouterFiligrane } from "./logoPdf";
 import { montantEnLettres } from "./enLettres";
@@ -166,7 +166,7 @@ export async function genererFacturePdf(data: FactureData) {
   autoTable(doc, {
     startY: y0 + h + 10,
     head: [["Code /\nRéférence", "Désignation", "Quantité\n(cartons)", "Prix unitaire", "Remise", "Prix total"]],
-    body: data.lignes.map((l) => [l.code || "—", l.produitNom, formaterCartons(l.quantiteCartons), fm(l.prixCarton), "—", fm(l.sousTotal)]),
+    body: data.lignes.map((l) => [l.code || "—", l.produitNom, formaterQuantiteLigne(l.quantiteCartons), fm(l.prixCarton), "—", fm(l.sousTotal)]),
     theme: "grid",
     headStyles: { fillColor: BLEU, textColor: 255, fontStyle: "bold", fontSize: 8.5, valign: "middle", lineColor: [255, 255, 255] },
     bodyStyles: { fontSize: 9, textColor: ENCRE, cellPadding: 3, lineColor: FILET, valign: "middle" },

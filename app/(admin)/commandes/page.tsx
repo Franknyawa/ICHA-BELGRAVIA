@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formaterCartons } from "@/lib/quantites";
+import { formaterQuantiteLigne } from "@/lib/quantites";
 import { nombreFr } from "@/lib/format";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEcriture } from "@/lib/useEcriture";
@@ -496,7 +496,7 @@ export default function CommandesPage() {
                     <div className="mt-2 flex flex-wrap gap-1">
                       {c.lignes.map((l) => (
                         <span key={l.id} className="inline-flex items-center rounded-md bg-bg-card/80 px-2 py-0.5 text-xs font-semibold text-ink ring-1 ring-line">
-                          {l.produit?.nom || l.libelleLibre} <span className="montant ml-1.5 text-sm text-brass">× {formaterCartons(l.quantite)}</span>
+                          {l.produit?.nom || l.libelleLibre} <span className="montant ml-1.5 text-sm text-brass">× {formaterQuantiteLigne(l.quantite)}</span>
                         </span>
                       ))}
                     </div>
@@ -662,7 +662,5 @@ export default function CommandesPage() {
         onCancel={() => setASupprimer(null)}
       />
     </div>
-  
-
   );
 }

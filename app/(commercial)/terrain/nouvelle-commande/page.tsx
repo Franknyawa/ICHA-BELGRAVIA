@@ -529,6 +529,10 @@ function NouvelleCommandeInner() {
               <span>Prix appliqué / pack de 6</span>
               <span className="font-medium text-ink">{nombreFr(Math.round((prixCarton / 4) * 100) / 100)} FCFA</span>
             </div>
+            <div className="flex items-center justify-between text-ink-muted">
+              <span>Prix appliqué / bouteille</span>
+              <span className="font-medium text-ink">{nombreFr(Math.round((prixCarton / 24) * 100) / 100)} FCFA</span>
+            </div>
             <div className="flex items-center justify-between border-t border-line pt-2">
               <span className="font-medium text-ink-muted">Total général</span>
               <span className="font-display text-2xl text-ink">{nombreFr(montantTotal)} FCFA</span>

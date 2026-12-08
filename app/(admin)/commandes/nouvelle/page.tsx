@@ -39,7 +39,7 @@ export default function NouvelleCommandeBureau() {
   const [recherche, setRecherche] = useState("");
   const [resultats, setResultats] = useState<PV[]>([]);
   const [client, setClient] = useState<PV | null>(null);
-  const [nv, setNv] = useState({ nomEtablissement: "", nomVendeur: "", telVendeur: "", villeId: "", quartier: "", repereQuartier: "", typeId: "" });
+  const [nv, setNv] = useState({ nomEtablissement: "", nomVendeur: "", telVendeur: "", telPatron: "", villeId: "", quartier: "", repereQuartier: "", typeId: "", typeAutrePrecision: "" });
 
   const [quantites, setQuantites] = useState<Record<string, number>>({});
   const [echantillons, setEchantillons] = useState<Record<string, number>>({});
@@ -136,7 +136,7 @@ export default function NouvelleCommandeBureau() {
     };
     if (onglet === "EXISTANT") payload.pointVenteId = client!.id;
     else if (onglet === "DIVERS") payload.pointVenteId = ID_CLIENT_DIVERS;
-    else payload.nouveauClient = { ...nv, nomEtablissement: nv.nomEtablissement.trim(), typeId: nv.typeId || null };
+    else payload.nouveauClient = { ...nv, nomEtablissement: nv.nomEtablissement.trim(), typeId: nv.typeId || null, typeAutrePrecision: types.find((t) => t.id === nv.typeId)?.nom === "Autre" ? nv.typeAutrePrecision.trim() : "" };
     try {
       const r = await fetch("/api/commandes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const d = await r.json().catch(() => ({}));
@@ -224,12 +224,16 @@ export default function NouvelleCommandeBureau() {
         {onglet === "NOUVEAU" && (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2"><label className="field-label">Nom de l'établissement *</label><input className="field-input" value={nv.nomEtablissement} onChange={(e) => setNv({ ...nv, nomEtablissement: e.target.value })} /></div>
-            <div><label className="field-label">Contact</label><input className="field-input" value={nv.nomVendeur} onChange={(e) => setNv({ ...nv, nomVendeur: e.target.value })} /></div>
+            <div><label className="field-label">Nom du responsable</label><input className="field-input" value={nv.nomVendeur} onChange={(e) => setNv({ ...nv, nomVendeur: e.target.value })} /></div>
             <div><label className="field-label">Téléphone</label><input className="field-input" inputMode="tel" value={nv.telVendeur} onChange={(e) => setNv({ ...nv, telVendeur: e.target.value })} /></div>
+            <div><label className="field-label">Téléphone 2</label><input className="field-input" inputMode="tel" placeholder="Autre numéro (facultatif)" value={nv.telPatron} onChange={(e) => setNv({ ...nv, telPatron: e.target.value })} /></div>
             <div><label className="field-label">Ville *</label>
               <select className="field-input" value={nv.villeId} onChange={(e) => setNv({ ...nv, villeId: e.target.value })}><option value="">Choisir…</option>{villes.map((v) => <option key={v.id} value={v.id}>{v.nom}</option>)}</select></div>
             <div><label className="field-label">Type</label>
               <select className="field-input" value={nv.typeId} onChange={(e) => setNv({ ...nv, typeId: e.target.value })}><option value="">—</option>{types.map((v) => <option key={v.id} value={v.id}>{v.nom}</option>)}</select></div>
+            {types.find((t) => t.id === nv.typeId)?.nom === "Autre" && (
+              <div className="sm:col-span-2"><label className="field-label">Type à préciser</label><input className="field-input" placeholder="Ex. : dépôt de boissons, hôtel…" value={nv.typeAutrePrecision} onChange={(e) => setNv({ ...nv, typeAutrePrecision: e.target.value })} /></div>
+            )}
             <div><label className="field-label">Quartier</label><input className="field-input" value={nv.quartier} onChange={(e) => setNv({ ...nv, quartier: e.target.value })} /></div>
             <div><label className="field-label">Repère</label><input className="field-input" value={nv.repereQuartier} onChange={(e) => setNv({ ...nv, repereQuartier: e.target.value })} /></div>
           </div>
@@ -254,6 +258,7 @@ export default function NouvelleCommandeBureau() {
             <div className="flex justify-between text-ink-muted"><span>Quantité totale</span><span className="font-medium text-ink">{formaterPacks(totalCartons)} · {enBouteilles(totalCartons)} bouteilles</span></div>
             <div className="flex justify-between text-ink-muted"><span>Prix appliqué / carton</span><span className="font-medium text-ink">{nombreFr(prixCarton)} FCFA</span></div>
             <div className="flex justify-between text-ink-muted"><span>Prix appliqué / pack de 6</span><span className="font-medium text-ink">{nombreFr(Math.round((prixCarton / 4) * 100) / 100)} FCFA</span></div>
+            <div className="flex justify-between text-ink-muted"><span>Prix appliqué / bouteille</span><span className="font-medium text-ink">{nombreFr(Math.round((prixCarton / 24) * 100) / 100)} FCFA</span></div>
             <div className="flex justify-between border-t border-line pt-2"><span className="font-medium text-ink-muted">Total général</span><span className="font-display text-2xl text-ink">{nombreFr(montantTotal)} FCFA</span></div>
           </div>
         )}

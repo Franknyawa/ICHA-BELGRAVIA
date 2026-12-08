@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { peut, peutSaisirCommande } from "@/lib/permissions";
-import { quantiteCartonValide } from "@/lib/quantites";
+import { quantiteCartonValide, arrondirBouteille } from "@/lib/quantites";
 import { ID_CLIENT_DIVERS } from "@/lib/clientDivers";
 import { dateValide, debutJour, ajouterJours, aujourdhuiISO } from "@/lib/dates";
 import { prochainNumero } from "@/lib/numerotation";
@@ -16,13 +16,15 @@ type NouveauClient = {
   nomEtablissement?: string;
   nomVendeur?: string;
   telVendeur?: string;
+  telPatron?: string;
   villeId?: string;
   quartier?: string;
   repereQuartier?: string;
   typeId?: string;
+  typeAutrePrecision?: string;
 };
 
-/** Regroupe les lignes d'un même produit et ne garde que des quantités valides (0,5 carton minimum). */
+/** Regroupe les lignes d'un même produit et ne garde que des quantités valides (à la bouteille). */
 function regrouper(lignes: unknown): Map<string, number> | null {
   if (!Array.isArray(lignes)) return null;
   const m = new Map<string, number>();
@@ -30,6 +32,7 @@ function regrouper(lignes: unknown): Map<string, number> | null {
     if (!l?.produitId || !quantiteCartonValide(Number(l.quantite))) continue;
     m.set(l.produitId, (m.get(l.produitId) || 0) + Number(l.quantite));
   }
+  for (const [k, v] of m) m.set(k, arrondirBouteille(v)); // évite les dérives de virgule flottante (1/24 + 1/24 + …)
   return m;
 }
 
@@ -97,7 +100,7 @@ export async function POST(req: NextRequest) {
 
   const quantitesParProduit = regrouper(body.lignes);
   if (!quantitesParProduit || quantitesParProduit.size === 0) {
-    return NextResponse.json({ error: "Au moins une ligne de produit valide est requise (quantité par quart de carton)." }, { status: 400 });
+    return NextResponse.json({ error: "Au moins une ligne de produit valide est requise (quantité à la bouteille)." }, { status: 400 });
   }
   const echantillons = regrouper(body.echantillons ?? []) ?? new Map<string, number>();
   const produitIds = [...quantitesParProduit.keys()];
@@ -221,10 +224,12 @@ export async function POST(req: NextRequest) {
           nomEtablissement: String(nouveauClient.nomEtablissement).trim().slice(0, 120),
           nomVendeur: nouveauClient.nomVendeur?.trim().slice(0, 120) || null,
           telVendeur: nouveauClient.telVendeur?.trim().slice(0, 40) || null,
+          telPatron: nouveauClient.telPatron?.trim().slice(0, 40) || null,
           villeId: nouveauClient.villeId,
           quartier: nouveauClient.quartier?.trim().slice(0, 120) || null,
           repereQuartier: nouveauClient.repereQuartier?.trim().slice(0, 200) || null,
           typeId: nouveauClient.typeId || null,
+          typeAutrePrecision: nouveauClient.typeAutrePrecision?.trim().slice(0, 120) || null,
           createdById: commercialId, // le recensement compte pour le commercial concerné
         },
         select: { id: true },
@@ -289,6 +294,7 @@ export async function POST(req: NextRequest) {
         update: { quantiteCartons: { decrement: l.quantite } },
         create: { produitId: l.produitId, quantiteCartons: -l.quantite, seuilAlerte: 20 },
       });
+      await tx.$executeRaw`UPDATE stock SET quantite_cartons = ROUND(quantite_cartons * 24) / 24 WHERE produit_id = ${l.produitId}`; // pas de dérive de virgule flottante
       await tx.mouvementStock.create({
         data: {
           produitId: l.produitId,
@@ -307,6 +313,7 @@ export async function POST(req: NextRequest) {
         update: { quantiteCartons: { decrement: quantite } },
         create: { produitId, quantiteCartons: -quantite, seuilAlerte: 20 },
       });
+      await tx.$executeRaw`UPDATE stock SET quantite_cartons = ROUND(quantite_cartons * 24) / 24 WHERE produit_id = ${produitId}`; // pas de dérive de virgule flottante
       await tx.mouvementStock.create({
         data: {
           produitId,

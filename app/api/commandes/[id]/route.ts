@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth";
 import { aAcces, aEcriture } from "@/lib/permissions";
 import { emettreDocumentCorrectif, RefusDocument } from "@/lib/documentsCorrectifs";
 import { calculerCommande, calculerPaiement, montantLigne, type ModePaiementValue } from "@/lib/pricing";
-import { quantiteCartonValide } from "@/lib/quantites";
+import { quantiteCartonValide, arrondirBouteille } from "@/lib/quantites";
 
 export const dynamic = "force-dynamic";
 
@@ -157,7 +157,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       for (const l of brutes) {
         const q = Number(l?.quantite);
         if (typeof l?.produitId !== "string" || !quantiteCartonValide(q)) {
-          return NextResponse.json({ error: "Lignes invalides : produit et quantité positive (par quart de carton) requis." }, { status: 400 });
+          return NextResponse.json({ error: "Lignes invalides : produit et quantité positive (à la bouteille) requis." }, { status: 400 });
         }
         quantites.set(l.produitId, (quantites.get(l.produitId) || 0) + q);
       }
@@ -206,13 +206,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         const avant = new Map<string, number>();
         for (const l of c.lignes) if (l.produitId) avant.set(l.produitId, (avant.get(l.produitId) || 0) + l.quantite);
         for (const pid of new Set([...avant.keys(), ...quantites.keys()])) {
-          const delta = (quantites.get(pid) || 0) - (avant.get(pid) || 0); // > 0 : on sort plus de cartons
+          const brut = (quantites.get(pid) || 0) - (avant.get(pid) || 0); // > 0 : on sort plus de cartons
+          const delta = Math.sign(brut) * arrondirBouteille(Math.abs(brut)); // à la bouteille près, sans dérive
           if (delta === 0) continue;
           await tx.stock.upsert({
             where: { produitId: pid },
             update: { quantiteCartons: { decrement: delta } },
             create: { produitId: pid, quantiteCartons: -delta, seuilAlerte: 20 },
           });
+          await tx.$executeRaw`UPDATE stock SET quantite_cartons = ROUND(quantite_cartons * 24) / 24 WHERE produit_id = ${pid}`;
           await tx.mouvementStock.create({
             data: {
               produitId: pid,

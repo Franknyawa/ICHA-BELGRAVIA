@@ -5,8 +5,9 @@ import { decomposerCartons, enBouteilles, formaterPacks } from "@/lib/quantites"
 
 /**
  * Quantité sans fraction : un compteur de cartons (24 bouteilles) et un compteur de packs de 6 bouteilles.
- * En interne la valeur reste en cartons (1 pack = 0,25 carton), donc le prix et le stock ne changent pas.
- * Le « + » des packs passe automatiquement au carton suivant après 3 packs (4 packs = 1 carton).
+ * Et un compteur de bouteilles seules (1 bouteille = 1/24 de carton). En interne la valeur reste en cartons,
+ * donc le prix et le stock ne changent pas. Les « + » passent automatiquement à l'unité supérieure
+ * (6 bouteilles = 1 pack, 4 packs = 1 carton).
  */
 export default function QuantiteCartons({
   valeur,
@@ -19,9 +20,9 @@ export default function QuantiteCartons({
   libelle: string;
   compact?: boolean;
 }) {
-  const { cartons, packs } = decomposerCartons(valeur);
+  const { cartons, packs, bouteilles } = decomposerCartons(valeur);
   const bouton = "btn-secondary h-8 w-8 !px-0 text-base leading-none";
-  const total = cartons + packs / 4;
+  const total = cartons + packs / 4 + bouteilles / 24;
 
   const Compteur = ({ titre, aide, n, moins, plus, saisie }: { titre: string; aide: string; n: number; moins: () => void; plus: () => void; saisie?: (v: number) => void }) => (
     <div className="flex flex-col items-center gap-1">
@@ -64,9 +65,10 @@ export default function QuantiteCartons({
           n={cartons}
           moins={() => onChange(Math.max(0, total - 1))}
           plus={() => onChange(total + 1)}
-          saisie={(v) => onChange(v + packs / 4)}
+          saisie={(v) => onChange(v + packs / 4 + bouteilles / 24)}
         />
         <Compteur titre="Packs · 6 btl" aide="1 pack = 6 bouteilles (4 packs = 1 carton)" n={packs} moins={() => onChange(Math.max(0, total - 0.25))} plus={() => onChange(total + 0.25)} />
+        <Compteur titre="Bouteilles" aide="Bouteilles à l'unité (6 bouteilles = 1 pack)" n={bouteilles} moins={() => onChange(Math.max(0, total - 1 / 24))} plus={() => onChange(total + 1 / 24)} />
       </div>
       {valeur > 0 && (
         <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
