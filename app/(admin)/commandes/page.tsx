@@ -18,6 +18,7 @@ import {
   IconPencil,
   IconRefresh,
   IconTrash,
+  IconArchive,
   IconCalendar,
   IconPlus,
 } from "@/components/icons";
@@ -47,6 +48,7 @@ type Commande = {
   operateurMobile: string | null;
   resteAPayer: string;
   montantRecu?: string;
+  avoirsTotal?: string;
   observations: string | null;
   pointVente: {
     nomEtablissement: string;
@@ -301,6 +303,20 @@ export default function CommandesPage() {
     }
   }
 
+  /** Archive une commande annulée (id) ou toutes celles qui sont annulées sans être archivées. */
+  async function archiverAnnulees(id?: string) {
+    setEnCours(id ?? "toutes");
+    setErreur(null);
+    try {
+      const res = await fetch("/api/commandes/archiver-annulees", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(id ? { id } : {}) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) setErreur(d.error || "Archivage impossible.");
+      else await charger(1);
+    } finally {
+      setEnCours(null);
+    }
+  }
+
   function refaireCommande() {
     if (!annulee) return;
     try {
@@ -462,6 +478,17 @@ export default function CommandesPage() {
         </div>
       )}
 
+      {ecriture && commandes.some((c) => Number(c.montantTotal) > 0 && Number(c.avoirsTotal || 0) >= Number(c.montantTotal)) && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-brass/30 bg-brass/10 px-4 py-3 text-sm text-ink">
+          <IconArchive className="h-4 w-4 shrink-0 text-brass" />
+          <span className="min-w-0 flex-1">Des commandes annulées sont encore dans la liste.</span>
+          <button className="btn-primary" disabled={enCours !== null} onClick={() => archiverAnnulees()}>
+            {enCours === "toutes" ? <Spinner className="h-4 w-4" /> : <IconArchive className="h-4 w-4" />}
+            Archiver toutes les commandes annulées
+          </button>
+        </div>
+      )}
+
       {erreur && (
         <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-medium text-danger">
           <IconAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -499,6 +526,8 @@ export default function CommandesPage() {
                 const prevue = c.dateLivraison ? jourCameroun(c.dateLivraison) : null;
                 const occupe = enCours === c.id;
                 const mode = modeAffiche(c);
+                // Commande annulée : entièrement créditée par une facture retour. Plus modifiable, à archiver.
+                const annulee = Number(c.montantTotal) > 0 && Number(c.avoirsTotal || 0) >= Number(c.montantTotal);
                 const credit = c.modePaiement === "CREDIT_PARTIEL" || c.modePaiement === "CREDIT_TOTAL";
                 return (
                   <article key={c.id} className={`rounded-xl border p-3 shadow-sm transition-shadow hover:shadow-md sm:px-4 ${STYLE_CARTE[c.statut]}`}>
@@ -523,7 +552,7 @@ export default function CommandesPage() {
                       <div className="flex flex-col items-end gap-1.5">
                         <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${STYLE_BADGE[c.statut]}`}>
                           {c.statut === "LIVREE" && <IconCheckCircle className="h-3.5 w-3.5" />}
-                          {LIBELLE_STATUT[c.statut]}
+                          {annulee ? "Annulée" : LIBELLE_STATUT[c.statut]}
                         </span>
                         {c.gamme && (
                           <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${styleBadgeGamme(c.gamme.code)}`}>{libelleGamme(c.gamme)}</span>
@@ -546,7 +575,7 @@ export default function CommandesPage() {
                         {fcfa(c.montantTotal)}
                         <span className="montant-unite">FCFA</span>
                       </p>
-                      {ecriture && !credit ? (
+                      {ecriture && !credit && !annulee ? (
                         <select
                           aria-label="Mode de paiement"
                           value={mode}
@@ -593,7 +622,7 @@ export default function CommandesPage() {
 
                     {/* Actions */}
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2.5 [&_.btn-primary]:px-3 [&_.btn-primary]:py-1.5 [&_.btn-primary]:text-sm [&_.btn-secondary]:px-2.5 [&_.btn-secondary]:py-1.5 [&_.btn-secondary]:text-xs">
-                      {ecriture && c.statut === "NON_TRAITEE" && (
+                      {ecriture && !annulee && c.statut === "NON_TRAITEE" && (
                         <>
                           <label className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
                             Livraison prévue
@@ -610,25 +639,31 @@ export default function CommandesPage() {
                           </button>
                         </>
                       )}
-                      {ecriture && c.statut === "EN_COURS_LIVRAISON" && (
+                      {ecriture && !annulee && c.statut === "EN_COURS_LIVRAISON" && (
                         <button className="btn-primary" disabled={occupe} onClick={() => changerStatut(c, "LIVREE")}>
                           {occupe ? <Spinner className="h-4 w-4" /> : <IconClock className="h-4 w-4" />}
                           Effectuer la livraison
                         </button>
                       )}
-                      {ecriture && (
+                      {ecriture && !annulee && (
                         <button className="btn-secondary" disabled={occupe} onClick={() => setAModifier(c)}>
                           <IconPencil className="h-4 w-4" />
                           Modifier
                         </button>
                       )}
-                      {ecriture && (c.statut === "LIVREE" || c.statut === "EN_COURS_LIVRAISON") && (
+                      {ecriture && !annulee && (c.statut === "LIVREE" || c.statut === "EN_COURS_LIVRAISON") && (
                         <button className="btn-secondary" disabled={occupe} onClick={() => patch(c.id, { action: "REACTIVER" })} title="Remettre la commande à l'état « à traiter »">
                           <IconRefresh className="h-4 w-4" />
                           Réactiver
                         </button>
                       )}
-                      {ecriture && (
+                      {ecriture && annulee && (
+                        <button className="btn-primary" disabled={occupe} onClick={() => archiverAnnulees(c.id)} title="Retirer cette commande annulée des commandes en cours">
+                          <IconArchive className="h-4 w-4" />
+                          Archiver
+                        </button>
+                      )}
+                      {ecriture && !annulee && (
                         <button className="btn-secondary !text-danger" disabled={occupe} onClick={() => setASupprimer(c)} title="Annuler la commande (stock et encaissements remis à zéro) pour pouvoir la refaire">
                           <IconTrash className="h-4 w-4" />
                           Annuler la commande
